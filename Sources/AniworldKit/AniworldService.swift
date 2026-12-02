@@ -30,6 +30,15 @@ public protocol AniworldService: Sendable {
         excluding: Set<String>
     ) async throws -> ResolvedStream
 
+    /// Resolves a hoster's already-verified target URL (e.g. captured after a user
+    /// solved a browser challenge on `/r?t=...`) directly through its extractor.
+    func resolveVerifiedRedirect(
+        _ url: URL,
+        hoster: String,
+        language: StreamLanguage?,
+        verify: Bool
+    ) async throws -> ResolvedStream
+
     /// Rows for the home screen parsed from the site's start page. May be empty.
     func homeSections() async throws -> [HomeSection]
 
@@ -82,5 +91,14 @@ public extension AniworldService {
     ) async throws -> ResolvedStream {
         try await resolveStream(hosters: hosters, language: language, preferences: preferences,
                                 verify: verify, excluding: [])
+    }
+
+    func resolveVerifiedRedirect(
+        _ url: URL,
+        hoster: String,
+        language: StreamLanguage?,
+        verify: Bool
+    ) async throws -> ResolvedStream {
+        throw AniworldError.noPlayableStream
     }
 }

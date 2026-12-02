@@ -223,6 +223,15 @@ final class LivenessTests: XCTestCase {
                            .cloudflareChallenge(URL(string: "https://aniworld.to/r?t=abc")!))
         }
     }
+
+    func testResolveVerifiedDirectlyUsesExtractor() async throws {
+        let reg = registry(voe: stream("https://live/v.mp4"), vidmoly: nil)
+        let resolved = try await resolver(FakeHTTP(), reg).resolveVerified(
+            URL(string: "https://voe.sx/e/abc")!, hoster: "VOE", language: .germanSub, verify: false)
+        XCTAssertEqual(resolved.hoster, "VOE")
+        XCTAssertEqual(resolved.language, .germanSub)
+        XCTAssertEqual(resolved.url.absoluteString, "https://live/v.mp4")
+    }
 }
 
 final class HTTPClientTests: XCTestCase {

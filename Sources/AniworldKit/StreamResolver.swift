@@ -74,6 +74,16 @@ struct StreamResolver: Sendable {
         throw AniworldError.noPlayableStream
     }
 
+    func resolveVerified(_ url: URL, hoster: String, language: StreamLanguage?, verify: Bool) async throws -> ResolvedStream {
+        try Task.checkCancellation()
+        guard let extractor = extractors.extractor(for: hoster),
+              let stream = try await extractor.extract(redirectURL: url, http: http) else {
+            throw AniworldError.noPlayableStream
+        }
+        if verify, !(await isLive(stream)) { throw AniworldError.noPlayableStream }
+        return ResolvedStream(url: stream.url, headers: stream.headers, hoster: hoster, language: language)
+    }
+
     // MARK: Liveness
 
     /// First non-comment line of an m3u8, resolved against `base`.

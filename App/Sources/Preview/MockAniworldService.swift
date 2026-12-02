@@ -207,6 +207,7 @@ extension View {
             .environment(env.stats)
             .environment(env.streakReminders)
             .environment(env.network)
+            .environment(env.auth)
             .environment(\.aniworld, env.service)
             .preferredColorScheme(.dark)
     }
