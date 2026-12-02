@@ -273,6 +273,16 @@ private struct PlayerContentView: View {
             bubbleTask?.cancel()
             hudDismissTask?.cancel()
         }
+        .sheet(item: Binding(
+            get: { vm.verificationRequest },
+            set: { if $0 == nil && vm.verificationRequest != nil { vm.cancelVerification() } }
+        )) { request in
+            TurnstileVerificationSheet(
+                request: request,
+                onComplete: { vm.completeVerification($0) },
+                onCancel: { vm.cancelVerification() }
+            )
+        }
     }
 
     // MARK: Layers

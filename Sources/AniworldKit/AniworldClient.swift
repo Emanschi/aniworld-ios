@@ -81,6 +81,16 @@ public final class AniworldClient: AniworldService, @unchecked Sendable {
                                    verify: verify, excluding: excluding)
     }
 
+    public func resolveVerifiedRedirect(_ url: URL, hoster: String, language: StreamLanguage?,
+                                        verify: Bool) async throws -> ResolvedStream {
+        try await resolver.resolveVerified(url, hoster: hoster, language: language, verify: verify)
+    }
+
+    /// Rewrites legacy `/anime/stream/...` and `/filme/film-<n>` episode URLs to the current path.
+    public static func canonicalURL(for episode: EpisodeRef, baseURL: URL = AniworldClient.defaultBaseURL) -> URL {
+        Support.normalizeLegacyURL(episode.url, baseURL: baseURL)
+    }
+
     public func homeSections() async throws -> [HomeSection] {
         HomeParser.parse(try await http.getText(baseURL), baseURL: baseURL)
     }

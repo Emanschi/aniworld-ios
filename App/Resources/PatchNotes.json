@@ -4,7 +4,8 @@
     "date": "2026-12-02",
     "notes": [
       "Behoben: Suche, Startseite, Serien, Filme, Genres, Kalender und Stream-Abruf an die neue AniWorld-Website angepasst.",
-      "Gespeicherte Favoriten, Weiterschauen-Einträge und Downloads funktionieren automatisch mit den neuen Adressen weiter."
+      "Gespeicherte Favoriten, Weiterschauen-Einträge und Downloads funktionieren automatisch mit den neuen Adressen weiter.",
+      "Neu: Verlangt aniworld.to vor dem Abspielen eine Sicherheitsprüfung (Cloudflare Turnstile), kannst du sie jetzt direkt in der App bestätigen, danach startet das Video automatisch."
     ]
   },
   {

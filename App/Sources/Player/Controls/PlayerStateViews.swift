@@ -56,10 +56,10 @@ struct PlayerErrorView: View {
         ZStack {
             Color.black.opacity(0.88).ignoresSafeArea()
             VStack(spacing: 14) {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: vm.isVerificationRequired ? "shield.lefthalf.filled" : "exclamationmark.triangle.fill")
                     .font(.system(size: 34))
-                    .foregroundStyle(Theme.accentPink)
-                Text("Wiedergabe nicht möglich")
+                    .foregroundStyle(vm.isVerificationRequired ? Theme.accent : Theme.accentPink)
+                Text(vm.isVerificationRequired ? "Sicherheitsprüfung erforderlich" : "Wiedergabe nicht möglich")
                     .font(AppFont.sectionTitle)
                 Text(message)
                     .font(.system(.subheadline, design: .rounded))
@@ -67,10 +67,19 @@ struct PlayerErrorView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(5)
                 VStack(spacing: 10) {
-                    Button { vm.retry() } label: {
-                        Text("Erneut versuchen").frame(maxWidth: .infinity)
+                    if vm.isVerificationRequired {
+                        Button { vm.openVerification() } label: {
+                            Label("Jetzt verifizieren", systemImage: "checkmark.shield")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(AccentButtonStyle())
+                        secondaryButton("Erneut versuchen") { vm.retry() }
+                    } else {
+                        Button { vm.retry() } label: {
+                            Text("Erneut versuchen").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(AccentButtonStyle())
                     }
-                    .buttonStyle(AccentButtonStyle())
                     secondaryButton("Anderen Hoster versuchen") { vm.tryOtherHoster() }
                     secondaryButton("Schließen") { vm.close() }
                 }
