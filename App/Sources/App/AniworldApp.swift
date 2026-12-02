@@ -28,6 +28,7 @@ struct AniworldApp: App {
                 .environment(env.stats)
                 .environment(env.streakReminders)
                 .environment(env.network)
+                .environment(env.auth)
                 .environment(\.aniworld, env.service)
                 .preferredColorScheme(.dark)
                 .onChange(of: scenePhase) { _, newPhase in
@@ -62,6 +63,7 @@ struct AppEnvironment {
     let widgets: WidgetSnapshotWriter
     let streakReminders: StreakReminderScheduler
     let network: NetworkStatus
+    let auth: AniworldAuthStore
 
     static func live() -> AppEnvironment {
         make(service: AniworldClient())
@@ -72,6 +74,7 @@ struct AppEnvironment {
         let library = LibraryStore()
         let settings = SettingsStore()
         let network = NetworkStatus()
+        let auth = AniworldAuthStore()
         return AppEnvironment(
             service: service, library: library, settings: settings,
             playback: PlaybackCoordinator(service: service, library: library, settings: settings),
@@ -82,7 +85,8 @@ struct AppEnvironment {
             stats: stats,
             widgets: WidgetSnapshotWriter(stats: stats, library: library),
             streakReminders: StreakReminderScheduler(stats: stats, settings: settings),
-            network: network
+            network: network,
+            auth: auth
         )
     }
 }

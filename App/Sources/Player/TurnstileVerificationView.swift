@@ -17,26 +17,33 @@ struct VerificationResult: Equatable {
     let language: StreamLanguage?
 }
 
-/// Synchronizes aniworld.to / Cloudflare cookies between `HTTPCookieStorage.shared` (used by
-/// `URLSession` inside `AniworldKit`) and `WKWebsiteDataStore.default().httpCookieStore`.
+/// Shared host allow-list for AniWorld pages and verification widgets inside `WKWebView`.
+enum TurnstileHostPolicy {
+    static func isSiteOrChallengeHost(_ host: String) -> Bool {
+        let allowedSuffixes = [
+            "aniworld.to",
+            "cloudflare.com",
+            "cloudflareinsights.com",
+            "hcaptcha.com",
+            "altcha.org",
+            "google.com",
+            "gstatic.com",
+            "googleapis.com",
+            "jsdelivr.net"
+        ]
+        return allowedSuffixes.contains { host == $0 || host.hasSuffix(".\($0)") }
+    }
+}
+
+/// Synchronizes aniworld.to / Cloudflare cookies from `HTTPCookieStorage.shared` into `WKHTTPCookieStore`.
 @MainActor
 enum VerificationCookieSync {
-    private static func isRelevantDomain(_ domain: String) -> Bool {
-        let lower = domain.lowercased()
-        return lower.contains("aniworld.to") || lower.contains("cloudflare")
-    }
-
     static func syncFromSharedStorage(to store: WKHTTPCookieStore) async {
-        let cookies = (HTTPCookieStorage.shared.cookies ?? []).filter { isRelevantDomain($0.domain) }
+        let cookies = (HTTPCookieStorage.shared.cookies ?? []).filter {
+            AniworldAuthStore.isSiteOrChallengeDomain($0.domain)
+        }
         for cookie in cookies {
             await store.setCookie(cookie)
-        }
-    }
-
-    static func syncToSharedStorage(from store: WKHTTPCookieStore) async {
-        let cookies = await store.allCookies()
-        for cookie in cookies where isRelevantDomain(cookie.domain) {
-            HTTPCookieStorage.shared.setCookie(cookie)
         }
     }
 }
@@ -49,8 +56,10 @@ struct TurnstileVerificationSheet: View {
     let onComplete: (VerificationResult) -> Void
     let onCancel: () -> Void
 
+    @Environment(AniworldAuthStore.self) private var auth
     @State private var isLoading = true
     @State private var reloadToken = 0
+    @State private var showLogin = false
 
     var body: some View {
         NavigationStack {
@@ -60,6 +69,7 @@ struct TurnstileVerificationSheet: View {
                     TurnstileWebView(
                         request: request,
                         reloadToken: reloadToken,
+                        auth: auth,
                         onLoadingChange: { isLoading = $0 },
                         onFinished: { result in
                             onComplete(result)
@@ -88,9 +98,7 @@ struct TurnstileVerificationSheet: View {
                     .accessibilityLabel("Seite neu laden")
                     Button("Fertig") {
                         Task {
-                            await VerificationCookieSync.syncToSharedStorage(
-                                from: WKWebsiteDataStore.default().httpCookieStore
-                            )
+                            await auth.syncAndCaptureLogin(from: WKWebsiteDataStore.default().httpCookieStore)
                             onComplete(VerificationResult(
                                 embedURL: nil,
                                 hoster: request.preferredHoster,
@@ -100,18 +108,39 @@ struct TurnstileVerificationSheet: View {
                     }
                 }
             }
+            .sheet(isPresented: $showLogin) {
+                AniworldLoginSheet {
+                    onComplete(VerificationResult(
+                        embedURL: nil,
+                        hoster: request.preferredHoster,
+                        language: request.preferredLanguage
+                    ))
+                }
+            }
         }
         .preferredColorScheme(.dark)
     }
 
     private var banner: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "shield.lefthalf.filled")
-                .foregroundStyle(Theme.accent)
-            Text("Bestätige kurz die Prüfung von aniworld.to und tippe auf „Weiter“ – die Wiedergabe startet danach automatisch.")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.9))
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: "shield.lefthalf.filled")
+                    .foregroundStyle(Theme.accent)
+                Text("Bestätige kurz die Prüfung von aniworld.to und tippe auf „Weiter“ – die Wiedergabe startet danach automatisch.")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if !auth.isSignedIn {
+                Button {
+                    showLogin = true
+                } label: {
+                    Label("Tipp: Mit AniWorld-Konto anmelden (keine Prüfung mehr)", systemImage: "person.crop.circle.badge.checkmark")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -122,11 +151,12 @@ struct TurnstileVerificationSheet: View {
 private struct TurnstileWebView: UIViewRepresentable {
     let request: VerificationRequest
     let reloadToken: Int
+    let auth: AniworldAuthStore
     let onLoadingChange: (Bool) -> Void
     let onFinished: (VerificationResult) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(request: request, onLoadingChange: onLoadingChange, onFinished: onFinished)
+        Coordinator(request: request, auth: auth, onLoadingChange: onLoadingChange, onFinished: onFinished)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -155,6 +185,7 @@ private struct TurnstileWebView: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let request: VerificationRequest
+        let auth: AniworldAuthStore
         let onLoadingChange: (Bool) -> Void
         let onFinished: (VerificationResult) -> Void
 
@@ -164,9 +195,11 @@ private struct TurnstileWebView: UIViewRepresentable {
         private var activeHoster: String?
         private var activeLanguage: StreamLanguage?
 
-        init(request: VerificationRequest, onLoadingChange: @escaping (Bool) -> Void,
+        init(request: VerificationRequest, auth: AniworldAuthStore,
+             onLoadingChange: @escaping (Bool) -> Void,
              onFinished: @escaping (VerificationResult) -> Void) {
             self.request = request
+            self.auth = auth
             self.onLoadingChange = onLoadingChange
             self.onFinished = onFinished
             self.activeHoster = request.preferredHoster
@@ -194,9 +227,7 @@ private struct TurnstileWebView: UIViewRepresentable {
             }
             selectPreferredHosterIfNeeded(in: webView)
             Task {
-                await VerificationCookieSync.syncToSharedStorage(
-                    from: webView.configuration.websiteDataStore.httpCookieStore
-                )
+                await auth.syncAndCaptureLogin(from: webView.configuration.websiteDataStore.httpCookieStore)
             }
         }
 
@@ -234,7 +265,7 @@ private struct TurnstileWebView: UIViewRepresentable {
                 return
             }
             let host = (url.host ?? "").lowercased()
-            if Self.isSiteOrChallengeHost(host) {
+            if TurnstileHostPolicy.isSiteOrChallengeHost(host) {
                 decisionHandler(.allow)
                 return
             }
@@ -249,9 +280,7 @@ private struct TurnstileWebView: UIViewRepresentable {
                 let detectedHoster = Self.detectHoster(host: host, fallback: activeHoster)
                 let detectedLanguage = activeLanguage
                 Task {
-                    await VerificationCookieSync.syncToSharedStorage(
-                        from: webView.configuration.websiteDataStore.httpCookieStore
-                    )
+                    await auth.syncAndCaptureLogin(from: webView.configuration.websiteDataStore.httpCookieStore)
                     onFinished(VerificationResult(
                         embedURL: url,
                         hoster: detectedHoster,
@@ -316,21 +345,6 @@ private struct TurnstileWebView: UIViewRepresentable {
                 .replacingOccurrences(of: "\"", with: "\\\"")
                 .replacingOccurrences(of: "\n", with: "\\n")
             return "\"\(escaped)\""
-        }
-
-        private static func isSiteOrChallengeHost(_ host: String) -> Bool {
-            let allowedSuffixes = [
-                "aniworld.to",
-                "cloudflare.com",
-                "cloudflareinsights.com",
-                "hcaptcha.com",
-                "altcha.org",
-                "google.com",
-                "gstatic.com",
-                "googleapis.com",
-                "jsdelivr.net"
-            ]
-            return allowedSuffixes.contains { host == $0 || host.hasSuffix(".\($0)") }
         }
 
         private static func looksLikeHosterEmbed(url: URL, host: String) -> Bool {

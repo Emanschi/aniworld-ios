@@ -52,6 +52,9 @@ struct PlayerErrorView: View {
     let vm: PlayerViewModel
     let message: String
 
+    @Environment(AniworldAuthStore.self) private var auth
+    @State private var showLogin = false
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.88).ignoresSafeArea()
@@ -73,6 +76,9 @@ struct PlayerErrorView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(AccentButtonStyle())
+                        if !auth.isSignedIn {
+                            secondaryButton("Mit AniWorld-Konto anmelden") { showLogin = true }
+                        }
                         secondaryButton("Erneut versuchen") { vm.retry() }
                     } else {
                         Button { vm.retry() } label: {
@@ -97,6 +103,11 @@ struct PlayerErrorView: View {
                     .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
             )
             .padding(20)
+        }
+        .sheet(isPresented: $showLogin) {
+            AniworldLoginSheet {
+                vm.retry()
+            }
         }
     }
 
