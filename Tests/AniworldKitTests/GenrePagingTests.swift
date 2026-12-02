@@ -4,9 +4,9 @@ import XCTest
 final class GenrePagingTests: XCTestCase {
     private func page(_ slugs: [String], last: Int) -> String {
         let items = slugs.map {
-            "<div class=\"seriesListContainer\"><a href=\"/anime/stream/\($0)\"><h3>\($0.uppercased())</h3></a></div>"
+            "<a href=\"/anime/\($0)\" class=\"show-card\"><img src=\"/media/images/channel/desktop/\($0)?format=jpg\" alt=\"\($0.uppercased())\"></a>"
         }.joined()
-        return "<html><body>\(items)<a href=\"/genre/test/2\">2</a><a href=\"/genre/test/\(last)\">Ende</a></body></html>"
+        return "<html><body>\(items)<ul class=\"pager-list\"><a class=\"pager-btn\" href=\"https://aniworld.to/genre/test?page=2\">2</a><a class=\"pager-btn\" href=\"https://aniworld.to/genre/test?page=\(last)\">Ende</a></ul></body></html>"
     }
 
     private final class Collected: @unchecked Sendable {
@@ -26,8 +26,8 @@ final class GenrePagingTests: XCTestCase {
         let base = "https://aniworld.to/genre/test"
         let http = FakeHTTP([
             base: FakeHTTP.ok(page(["a", "b"], last: 3)),
-            base + "/2": FakeHTTP.ok(page(["c", "a"], last: 3)),
-            base + "/3": FakeHTTP.ok(page(["d"], last: 3)),
+            base + "?page=2": FakeHTTP.ok(page(["c", "a"], last: 3)),
+            base + "?page=3": FakeHTTP.ok(page(["d"], last: 3)),
         ])
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("genre-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }

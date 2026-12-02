@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.5.4",
+    "date": "2026-12-02",
+    "notes": [
+      "Behoben: Suche, Startseite, Serien, Filme, Genres, Kalender und Stream-Abruf an die neue AniWorld-Website angepasst.",
+      "Gespeicherte Favoriten, Weiterschauen-Einträge und Downloads funktionieren automatisch mit den neuen Adressen weiter."
+    ]
+  },
+  {
     "version": "0.5.3",
     "date": "2026-11-17",
     "notes": [

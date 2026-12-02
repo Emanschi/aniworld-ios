@@ -44,22 +44,19 @@ public final class AniworldClient: AniworldService, @unchecked Sendable {
     public func search(_ query: String) async throws -> [SeriesSummary] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return [] }
-        var request = URLRequest(url: url("/ajax/search"))
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded; charset=UTF-8", forHTTPHeaderField: "Content-Type")
-        request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
-        request.setValue(baseURL.absoluteString, forHTTPHeaderField: "Origin")
         // ASCII only: CharacterSet.alphanumerics includes umlauts, which would be sent unencoded.
         let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
         let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? query
-        request.httpBody = Data("keyword=\(encoded)".utf8)
+        var request = URLRequest(url: url("/api/search/suggest?term=\(encoded)"))
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         let response = try await http.send(request)
         guard response.status < 400 else { throw AniworldError.http(status: response.status, url: response.url) }
         return SearchParser.parse(response.data, query: query, baseURL: baseURL)
     }
 
     public func seriesDetail(slug: String) async throws -> SeriesDetail {
-        let html = try await http.getText(url("/anime/stream/\(slug)"))
+        let html = try await http.getText(url("/anime/\(slug)"))
         return try SeriesParser.parseDetail(html, slug: slug, baseURL: baseURL)
     }
 
@@ -69,7 +66,8 @@ public final class AniworldClient: AniworldService, @unchecked Sendable {
     }
 
     public func hosters(for episode: EpisodeRef) async throws -> [HosterLink] {
-        let html = try await http.getText(episode.url)
+        let target = Support.normalizeLegacyURL(episode.url, baseURL: baseURL)
+        let html = try await http.getText(target)
         return EpisodeParser.parseHosters(html, baseURL: baseURL)
     }
 
@@ -88,7 +86,9 @@ public final class AniworldClient: AniworldService, @unchecked Sendable {
     }
 
     public func genres() async throws -> [GenreRef] {
-        GenreParser.parseGenres(try await http.getText(baseURL))
+        let list = GenreParser.parseGenres(try await http.getText(url("/suche")))
+        if !list.isEmpty { return list }
+        return GenreParser.parseGenres(try await http.getText(baseURL))
     }
 
     /// All series of a genre, paging through `/genre/<slug>/<n>` (a few pages in flight).
@@ -145,7 +145,7 @@ public final class AniworldClient: AniworldService, @unchecked Sendable {
     }
 
     private func genrePage(slug: String, page: Int) async throws -> [SeriesSummary] {
-        let html = try await pagingHTTP.getText(url("/genre/\(slug)/\(page)"))
+        let html = try await pagingHTTP.getText(url("/genre/\(slug)?page=\(page)"))
         return GenreParser.parseGenrePage(html, baseURL: baseURL)
     }
 
@@ -182,12 +182,14 @@ public final class AniworldClient: AniworldService, @unchecked Sendable {
     }
 
     public func allSeries() async throws -> [SeriesSummary] {
-        let list = GenreParser.parseSeriesList(try await http.getText(url("/animes-alphabet")), baseURL: baseURL)
+        let list = GenreParser.parseSeriesList(try await http.getText(url("/animes")), baseURL: baseURL)
         return list.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 
     public func releaseCalendar() async throws -> [CalendarDay] {
-        CalendarParser.parse(try await http.getText(url("/animekalender")), baseURL: baseURL)
+        let response = try await http.get(url("/api/calendar"), headers: ["Accept": "application/json"])
+        guard response.status < 400 else { throw AniworldError.http(status: response.status, url: response.url) }
+        return CalendarParser.parseJSON(response.data, baseURL: baseURL)
     }
 
     /// No built-in skip times: intro/outro times are defined by the user and kept in the app's library.

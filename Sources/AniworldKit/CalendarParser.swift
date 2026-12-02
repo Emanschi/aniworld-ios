@@ -1,10 +1,94 @@
 import Foundation
 import SwiftSoup
 
-/// `/animekalender`: one `section.calendarList` per day (`h3` = "Donnerstag, 05.11.2026 (heute)"),
-/// each with cover items linking to `/anime/stream/<slug>/staffel-<n>/episode-<m>`.
-/// The first `small` holds the episode code, a later one the time ("~ 13:40 Uhr").
+/// Calendar: parses `GET /api/calendar` JSON (`{ "YYYY-MM-DD": [...] }`) as well as the
+/// legacy `/animekalender` HTML structure.
 enum CalendarParser {
+    private static let weekdays = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"]
+
+    static func parseJSON(_ data: Data, baseURL: URL = AniworldClient.defaultBaseURL,
+                          calendar: Calendar = .current) -> [CalendarDay] {
+        guard let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        var days: [(dateKey: String, day: CalendarDay)] = []
+        for key in dict.keys.sorted() {
+            guard let rawItems = dict[key] as? [[String: Any]],
+                  let dayDate = isoDate(key, calendar: calendar) else { continue }
+            let heading = formatHeading(dayDate, calendar: calendar)
+            var order: [String] = []
+            var groups: [String: (series: SeriesSummary, releases: [CalendarRelease])] = [:]
+            for item in rawItems {
+                guard let urlPath = item["url"] as? String else { continue }
+                let parts = Support.path(of: urlPath).split(separator: "/").map(String.init)
+                guard parts.count >= 2, parts[0] == "anime" else { continue }
+                let slug = parts[1] == "stream" ? (parts.count >= 3 ? parts[2] : "") : parts[1]
+                guard !slug.isEmpty,
+                      let seriesURL = Support.absoluteURL("/anime/\(slug)", base: baseURL) else { continue }
+                let id = "\(heading)|/anime/\(slug)"
+                let release = releaseFromJSON(item)
+                if var group = groups[id] {
+                    if !group.releases.contains(release) { group.releases.append(release) }
+                    groups[id] = group
+                    continue
+                }
+                let rawTitle = (item["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let title = Support.cleanHTMLText(rawTitle).isEmpty ? slug : Support.cleanHTMLText(rawTitle)
+                let coverPath = (item["cover_url"] as? String)
+                    ?? (item["poster"] as? String).map { "/media/images/channel/desktop/\($0)" }
+                let cover = coverPath.flatMap { Support.jpgMediaURL($0, base: baseURL) }
+                let series = SeriesSummary(slug: slug, title: title, url: seriesURL, coverURL: cover)
+                order.append(id)
+                groups[id] = (series, [release])
+            }
+            let entries = order.compactMap { id -> CalendarEntry? in
+                guard let group = groups[id] else { return nil }
+                let releases = sorted(group.releases)
+                return CalendarEntry(id: id, series: group.series, info: info(for: releases), releases: releases)
+            }
+            if !entries.isEmpty {
+                days.append((key, CalendarDay(title: heading, entries: entries, date: dayDate)))
+            }
+        }
+        return days.sorted { $0.dateKey < $1.dateKey }.map(\.day)
+    }
+
+    private static func isoDate(_ raw: String, calendar: Calendar) -> Date? {
+        guard let m = Support.match("^(\\d{4})-(\\d{2})-(\\d{2})$", in: raw),
+              let y = Int(m[1]), let mo = Int(m[2]), let d = Int(m[3]) else { return nil }
+        return calendar.date(from: DateComponents(year: y, month: mo, day: d))
+    }
+
+    private static func formatHeading(_ date: Date, calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.weekday, .day, .month, .year], from: date)
+        let weekday = weekdays[((c.weekday ?? 1) - 1 + 7) % 7]
+        return String(format: "%@, %02d.%02d.%04d", weekday, c.day ?? 0, c.month ?? 0, c.year ?? 0)
+    }
+
+    private static func releaseFromJSON(_ item: [String: Any]) -> CalendarRelease {
+        let season = item["season"] as? Int
+        let episode = item["episode"] as? Int
+        let code: String
+        if let season, let episode {
+            code = season == 0 ? "Film \(episode)" : String(format: "S%02dE%02d", season, episode)
+        } else {
+            code = ""
+        }
+        let time = (item["time"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let trackKey = (item["track"] as? [String: Any])?["key"] as? String
+        let langText = item["language"] as? String ?? ""
+        let langID = item["language_id"] as? Int
+        let language = trackKey.flatMap(EpisodeParser.classifyTrack)
+            ?? langID.flatMap {
+                switch $0 {
+                case 1: return .germanDub
+                case 2: return .englishSub
+                case 3: return .germanSub
+                default: return nil
+                }
+            }
+            ?? EpisodeParser.classifyLanguage(langText)
+        return CalendarRelease(code: code, language: language, time: time)
+    }
+
     static func parse(_ html: String, baseURL: URL = AniworldClient.defaultBaseURL) -> [CalendarDay] {
         guard let doc = try? SwiftSoup.parse(html), let sections = try? doc.select("section.calendarList") else {
             return []
@@ -91,9 +175,15 @@ enum CalendarParser {
             }
         }
         func key(_ r: CalendarRelease) -> (season: Int, episode: Int, time: String) {
-            guard let m = Support.match("^S(\\d+)E(\\d+)$", in: r.code.uppercased()),
-                  let s = Int(m[1]), let e = Int(m[2]) else { return (Int.max, Int.max, "") }
-            return (s, e, r.time)
+            let upper = r.code.uppercased()
+            if let m = Support.match("^S(\\d+)E(\\d+)$", in: upper),
+               let s = Int(m[1]), let e = Int(m[2]) {
+                return (s, e, r.time)
+            }
+            if let m = Support.match("^FILM\\s+(\\d+)$", in: upper), let e = Int(m[1]) {
+                return (0, e, r.time)
+            }
+            return (Int.max, Int.max, "")
         }
         return releases.enumerated()
             .sorted { a, b in
