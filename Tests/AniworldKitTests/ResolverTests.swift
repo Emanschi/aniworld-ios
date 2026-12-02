@@ -35,7 +35,7 @@ final class ExtractorTests: XCTestCase {
                                                               finalURL: URL(string: "https://voe.sx/e/yda8qozrvf1c")),
             "https://juliewomanwish.com/e/yda8qozrvf1c": FakeHTTP.ok(mirror),
         ])
-        let stream = await VOEExtractor().extract(redirectURL: URL(string: "https://aniworld.to/redirect/1")!, http: http)
+        let stream = try await VOEExtractor().extract(redirectURL: URL(string: "https://aniworld.to/redirect/1")!, http: http)
         let s = try XCTUnwrap(stream)
         XCTAssertTrue(s.url.absoluteString.contains(".m3u8"))
         XCTAssertEqual(s.headers["Referer"], "https://juliewomanwish.com")
@@ -204,6 +204,25 @@ final class LivenessTests: XCTestCase {
             language: nil, preferences: .default, verify: false, excluding: [])
         XCTAssertEqual(result.hoster, "Vidmoly")
     }
+
+    func testCloudflareChallengePropagatesWhenAllHostersChallenge() async throws {
+        struct ChallengeExtractor: StreamExtractor {
+            let url = URL(string: "https://aniworld.to/r?t=abc")!
+            func extract(redirectURL: URL, http: HTTPFetching) async throws -> ExtractedStream? {
+                throw AniworldError.cloudflareChallenge(url)
+            }
+        }
+        let reg = ExtractorRegistry(extractors: ["voe": ChallengeExtractor()])
+        do {
+            _ = try await resolver(FakeHTTP(), reg).resolve(
+                hosters: [hoster("VOE", .germanDub)],
+                language: nil, preferences: .default, verify: false, excluding: [])
+            XCTFail("expected cloudflareChallenge")
+        } catch {
+            XCTAssertEqual(error as? AniworldError,
+                           .cloudflareChallenge(URL(string: "https://aniworld.to/r?t=abc")!))
+        }
+    }
 }
 
 final class HTTPClientTests: XCTestCase {
@@ -244,6 +263,19 @@ final class HTTPClientTests: XCTestCase {
         XCTAssertFalse(HTTPClient.looksLikeCloudflare(plain))
         var ok = challenge; ok.status = 200
         XCTAssertFalse(HTTPClient.looksLikeCloudflare(ok))
+    }
+
+    func testRedirectGateDetection() {
+        let gate = HTTPResponse(
+            data: Data("window.parent.postMessage({ type: 'frameBridge', v: 1, t: 'x' }, '*');".utf8),
+            status: 200,
+            url: URL(string: "https://aniworld.to/r?t=abc")!,
+            headers: ["server": "ddos-guard"]
+        )
+        XCTAssertTrue(HTTPClient.looksLikeCloudflare(gate))
+        var episodePage = gate
+        episodePage.url = URL(string: "https://aniworld.to/anime/naruto/staffel-1/episode-1")!
+        XCTAssertFalse(HTTPClient.looksLikeCloudflare(episodePage))
     }
 
     func testCloudflareThrowsTypedError() async {

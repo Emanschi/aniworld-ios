@@ -10,7 +10,7 @@ struct MockAniworldService: AniworldService {
     private static func make(_ slug: String, _ title: String, _ description: String) -> SeriesSummary {
         SeriesSummary(
             slug: slug, title: title,
-            url: URL(string: "https://aniworld.to/anime/stream/\(slug)")!,
+            url: URL(string: "https://aniworld.to/anime/\(slug)")!,
             description: description
         )
     }
@@ -100,11 +100,11 @@ struct MockAniworldService: AniworldService {
         try await Task.sleep(for: latency)
         let count = season == 0 ? 3 : 12
         return (1...count).map { (number: Int) -> EpisodeRef in
-            let path = season == 0 ? "filme/film-\(number)" : "staffel-\(season)/episode-\(number)"
+            let path = season == 0 ? "staffel-0/episode-\(number)" : "staffel-\(season)/episode-\(number)"
             return EpisodeRef(
                 seriesSlug: slug, season: season, number: number,
                 title: season == 0 ? "Der Film \(number)" : Self.episodeTitles[(number - 1) % Self.episodeTitles.count],
-                url: URL(string: "https://aniworld.to/anime/stream/\(slug)/\(path)")!
+                url: URL(string: "https://aniworld.to/anime/\(slug)/\(path)")!
             )
         }
     }

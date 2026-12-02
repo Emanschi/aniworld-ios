@@ -56,8 +56,17 @@ struct VOEExtractor: StreamExtractor {
         return Data(base64Encoded: cleaned)
     }
 
-    func extract(redirectURL: URL, http: HTTPFetching) async -> ExtractedStream? {
-        guard var response = try? await http.get(redirectURL), response.status < 400 else { return nil }
+    func extract(redirectURL: URL, http: HTTPFetching) async throws -> ExtractedStream? {
+        var response: HTTPResponse
+        do {
+            response = try await http.get(redirectURL, headers: ["Referer": AniworldClient.defaultBaseURL.absoluteString])
+        } catch let error as AniworldError {
+            if case .cloudflareChallenge = error { throw error }
+            return nil
+        } catch {
+            return nil
+        }
+        guard response.status < 400 else { return nil }
         // Follow the JS bounce to the mirror domain.
         for _ in 0..<Self.maxBounces {
             guard let hop = Support.match(#"window\.location\.href\s*=\s*['"]([^'"]+)['"]"#, in: response.text),

@@ -160,7 +160,7 @@ struct RootView: View {
             if let series = library.history.first(where: { $0.series.slug == slug })?.series
                 ?? library.favorites.first(where: { $0.series.slug == slug })?.series {
                 watcher.pendingOpenSeries = series
-            } else if let pageURL = URL(string: "https://aniworld.to/anime/stream/\(slug)") {
+            } else if let pageURL = URL(string: "https://aniworld.to/anime/\(slug)") {
                 watcher.pendingOpenSeries = SeriesSummary(slug: slug, title: slug, url: pageURL)
             }
         case "stats":

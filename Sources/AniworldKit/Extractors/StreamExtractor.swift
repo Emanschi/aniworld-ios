@@ -6,10 +6,11 @@ struct ExtractedStream: Equatable, Sendable {
     var headers: [String: String]
 }
 
-/// Resolves a hoster's `/redirect/<id>` URL to a playable stream. Returns nil on any failure
-/// so the resolver can fall through to the next hoster.
+/// Resolves a hoster's `/r?t=...` or `/redirect/<id>` URL to a playable stream.
+/// Returns nil on extraction failure so the resolver can fall through to the next hoster;
+/// throws `AniworldError.cloudflareChallenge` when a redirect gate demands verification.
 protocol StreamExtractor: Sendable {
-    func extract(redirectURL: URL, http: HTTPFetching) async -> ExtractedStream?
+    func extract(redirectURL: URL, http: HTTPFetching) async throws -> ExtractedStream?
 }
 
 /// Extractors keyed by lowercase hoster name. Register a new hoster by adding an entry.

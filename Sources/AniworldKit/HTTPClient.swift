@@ -119,9 +119,13 @@ final class HTTPClient: HTTPFetching, @unchecked Sendable {
     }
 
     static func looksLikeCloudflare(_ response: HTTPResponse) -> Bool {
+        let body = String(response.text.prefix(4000)).lowercased()
+        if response.url.path == "/r",
+           body.contains("'framebridge'") || body.contains("\"framebridge\"") {
+            return true
+        }
         guard response.status == 403 || response.status == 503 else { return false }
         guard (response.headers["server"] ?? "").lowercased().contains("cloudflare") else { return false }
-        let body = String(response.text.prefix(4000)).lowercased()
         return ["just a moment", "cf-chl", "challenge-platform", "cf-browser-verification"].contains { body.contains($0) }
     }
 }

@@ -52,14 +52,25 @@ struct StreamResolver: Sendable {
     func resolve(hosters: [HosterLink], language: StreamLanguage?, preferences: StreamPreferences,
                  verify: Bool, excluding: Set<String>) async throws -> ResolvedStream {
         let skipped = Set(excluding.map { $0.lowercased() })
+        var challengeURL: URL?
         for hoster in Self.orderHosters(hosters, language: language, preferences: preferences) {
             try Task.checkCancellation()
             guard !skipped.contains(hoster.name.lowercased()),
-                  let extractor = extractors.extractor(for: hoster.name),
-                  let stream = await extractor.extract(redirectURL: hoster.redirectURL, http: http) else { continue }
+                  let extractor = extractors.extractor(for: hoster.name) else { continue }
+            let extracted: ExtractedStream?
+            do {
+                extracted = try await extractor.extract(redirectURL: hoster.redirectURL, http: http)
+            } catch AniworldError.cloudflareChallenge(let url) {
+                if challengeURL == nil { challengeURL = url }
+                continue
+            } catch {
+                continue
+            }
+            guard let stream = extracted else { continue }
             if verify, !(await isLive(stream)) { continue }
             return ResolvedStream(url: stream.url, headers: stream.headers, hoster: hoster.name, language: hoster.language)
         }
+        if let challengeURL { throw AniworldError.cloudflareChallenge(challengeURL) }
         throw AniworldError.noPlayableStream
     }
 
