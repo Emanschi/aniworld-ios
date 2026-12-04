@@ -1,0 +1,28 @@
+# TODO
+
+> Offene Aufgaben müssen laut `AGENTS.md` zuerst vollständig abgearbeitet werden, bevor andere Änderungen vorgenommen werden.
+
+- [ ] **1. Review der Gemini-Änderungen & erneute Analyse von `aniworld.to`**
+  - Die Änderungen auf Branch `dev` (PR #15 & PR #16, Commits `095a8b9`..`6b050d4`) durchprüfen: Waren alle Änderungen wirklich nötig? Gegebenenfalls einen Plan für eine optimalere Lösung erstellen.
+  - Die Änderungen auf `https://aniworld.to/` selbst noch einmal unabhängig untersuchen.
+  - Prüfen, ob die Account-Methode (`remember_token` / optionaler Login gegen das Turnstile-Gate auf `/r`) wirklich notwendig ist oder ob es einen besseren Weg gibt.
+
+- [ ] **2. Bugfix: Heruntergeladene Serien offline über die Serienseite ansehen**
+  - Aktuell zeigt die Serienseite ohne Internetverbindung „Keine Verbindung“ / kein Internet, sodass man heruntergeladene Folgen nur umständlich über die Downloads-Seite starten kann.
+  - Heruntergeladene Serien und Episoden sollen auch offline direkt über die Serienseite angezeigt und abgespielt werden können.
+
+- [ ] **3. Downloads unabhängig von der App-Instanz in festem lokalem Ordner speichern**
+  - Aktuell entfernt iOS die im App-Container (`Application Support/Downloads`) gespeicherten Downloads, sobald die Sideload-Signatur abläuft bzw. die App ersetzt wird.
+  - Downloads sollen in einem lokalen Ordner auf dem Gerät (nicht iCloud!) immer am selben Ort bzw. mit einer festen, eindeutigen Ordnerstruktur gespeichert werden.
+  - Jede App-Instanz soll beim Start / Einrichten aus diesem Ordner lesen und bereits vorhandene Downloads automatisch erkennen und in der App anzeigen.
+
+- [ ] **4. Player-Bedienung links auch bei offenem Menü / Intro-&-Outro-Editor ermöglichen**
+  - Wenn im Player das Menü oder speziell das Einstellen von Intro-/Outro-Zeiten geöffnet ist, soll man links weiterhin das Video pausieren/abspielen sowie vor- und zurückspulen können, damit sich Start- und Endzeiten leichter exakt setzen lassen.
+
+- [ ] **5. „Fehler melden“ in den Einstellungen**
+  - In den Einstellungen einen Punkt **„Fehler melden“** hinzufügen, der direkt auf die GitHub-Issues-Seite (`https://github.com/Emanschi/aniworld-ios/issues`) verlinkt.
+
+- [ ] **6. Bugfix: Unveröffentlichte Folgen (`upcoming` / TBA) sichtbar als „Demnächst“ markieren und sperren (z. B. *Demon's Crest*)**
+  - Bei Serien, deren nächste Folgen noch nicht erschienen sind (Testfall: `/anime/demons-crest`), listet das neue AniWorld-Design zukünftige Folgen bereits mit der Klasse `upcoming` (`#episode-nav a.upcoming`, `tr.episode-row.upcoming`, Badge `.badge-upcoming` „DEMNÄCHST“ / `.badge-release` Datum, `— TBA —` statt Hostern).
+  - `SeriesParser.parseEpisodes` übernimmt diese Einträge aktuell als normale abspielbare Episoden ohne Namen (nur Folgennummer), was beim Start zu einem Wiedergabefehler führt.
+  - Diese unveröffentlichten `.upcoming`-Folgen sollen **nicht ausgeblendet**, sondern sichtbar als **„Demnächst“** (inkl. Erscheinungsdatum, falls vorhanden) markiert, **ausgegraut** und **nicht auswählbar bzw. abspielbar** gemacht werden (auch Autoplay, Downloads und `EpisodeWatcher`/Benachrichtigungen dürfen sie nicht als bereits erschienene Folge werten).

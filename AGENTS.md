@@ -81,6 +81,9 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 
 ## Arbeitsweise
 
+- **TODO zuerst (Pflicht):** Solange in [TODO.md](TODO.md) offene Punkte stehen, müssen zuerst alle TODO-Punkte vollständig abgearbeitet werden, bevor andere Änderungen gemacht werden.
+- **Gemeinsames `TODO.md` auf `main` (Pflicht):** Neue Ideen, Verbesserungsvorschläge und offene Aufgaben, die erledigt werden sollen, müssen ins gemeinsame [TODO.md](TODO.md) auf `main` eingetragen werden, damit auch die anderen Contributors daran mitarbeiten können.
+- **Desktop-Benachrichtigung bei Regeländerungen (Pflicht):** Sobald ein Agent Regeln in `AGENTS.md` (oder vergleichbare Agenten-Regeln) selbst ändert/ergänzt **oder bemerkt**, dass sich Regeln seit dem letzten Stand geändert haben (z. B. nach einem `git pull`/`fetch` oder beim Session-Start im Vergleich zum vorherigen Stand), muss er den jeweiligen User bzw. Contributor nicht nur im Chat, sondern zwingend zusätzlich über eine Desktop-Benachrichtigung (z. B. `notify-send` unter Linux bzw. eine System-Notification) über die geänderten Regeln informieren, damit nichts Wichtiges übersehen wird.
 - Größere Aufgaben werden geplant und auf Sonnet-Subagents verteilt, die bei Bedarf Haiku-Agents für
   mechanische Hilfsarbeiten nutzen. Parallel arbeitende Agents bekommen eigene Worktrees und nur
   getrennte Dateien; ihre Ergebnisse landen im Feature-Branch der Aufgabe, nicht direkt auf `dev`.
