@@ -21,3 +21,8 @@
 
 - [ ] **5. „Fehler melden“ in den Einstellungen**
   - In den Einstellungen einen Punkt **„Fehler melden“** hinzufügen, der direkt auf die GitHub-Issues-Seite (`https://github.com/Emanschi/aniworld-ios/issues`) verlinkt.
+
+- [ ] **6. Bugfix: Unveröffentlichte Folgen (`upcoming` / TBA) nicht als abspielbar anzeigen (z. B. *Demon's Crest*)**
+  - Bei Serien, deren nächste Folgen noch nicht erschienen sind (Testfall: `/anime/demons-crest`), listet das neue AniWorld-Design zukünftige Folgen bereits mit der Klasse `upcoming` (`#episode-nav a.upcoming`, `tr.episode-row.upcoming`, Badge `.badge-upcoming` „DEMNÄCHST“ / Release-Datum, `— TBA —` statt Hostern).
+  - `SeriesParser.parseEpisodes` übernimmt diese Einträge aktuell als normale abspielbare Episoden ohne Namen (nur Folgennummer), was beim Start zu einem Wiedergabefehler führt.
+  - Diese unveröffentlichten `.upcoming`-Folgen sollen entweder herausgefiltert (also erst nach Release gelistet, damit auch `EpisodeWatcher`/Benachrichtigungen nicht zu früh auslösen) oder klar als noch nicht verfügbar mit Erscheinungsdatum markiert und nicht abspielbar dargestellt werden.
