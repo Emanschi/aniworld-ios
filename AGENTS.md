@@ -81,6 +81,7 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 
 ## Arbeitsweise
 
+- **TODO zuerst (Pflicht):** Solange in [TODO.md](TODO.md) offene Punkte stehen, müssen zuerst alle TODO-Punkte vollständig abgearbeitet werden, bevor andere Änderungen gemacht werden.
 - Größere Aufgaben werden geplant und auf Sonnet-Subagents verteilt, die bei Bedarf Haiku-Agents für
   mechanische Hilfsarbeiten nutzen. Parallel arbeitende Agents bekommen eigene Worktrees und nur
   getrennte Dateien; ihre Ergebnisse landen im Feature-Branch der Aufgabe, nicht direkt auf `dev`.
