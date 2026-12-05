@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Dedicated one-time popup shown after updating (or on first launch if not signed in)
-/// to highlight the optional AniWorld account recommendation in case stream checks occur.
+/// One-time tip shown after updating (or on first launch if not signed in): an optional
+/// AniWorld account skips the security check that aniworld.to shows on some connections.
 struct AccountRecommendationSheet: View {
     let onSignIn: () -> Void
     let onDismiss: () -> Void
@@ -13,21 +13,21 @@ struct AccountRecommendationSheet: View {
                 Spacer(minLength: 8)
 
                 VStack(spacing: 12) {
-                    Label("WICHTIGE ÄNDERUNG", systemImage: "exclamationmark.triangle.fill")
+                    Label("TIPP", systemImage: "lightbulb.fill")
                         .font(.system(.caption, design: .rounded).weight(.heavy))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(Color.red))
+                        .background(Capsule().fill(Theme.accent))
 
-                    Text("AniWorld-Konto empfohlen")
+                    Text("Mit AniWorld-Konto ohne Prüfung")
                         .font(AppFont.display(26))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                 }
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("aniworld.to verlangt nach dem Website-Update bei manchen Verbindungen eine Sicherheitsprüfung, bevor Streams oder Downloads starten.")
+                    Text("aniworld.to zeigt bei manchen Verbindungen vor Streams und Downloads eine kurze Sicherheitsprüfung. Mit einem kostenlosen Konto entfällt sie.")
                         .font(.system(.subheadline, design: .rounded))
                         .foregroundStyle(.white.opacity(0.92))
                         .fixedSize(horizontal: false, vertical: true)
@@ -35,12 +35,12 @@ struct AccountRecommendationSheet: View {
                     bulletRow(
                         icon: "checkmark.circle.fill",
                         color: Theme.success,
-                        text: "Funktioniert bei dir ohne Konto alles wie gewohnt, brauchst du dich solange nicht anzumelden."
+                        text: "Läuft bei dir alles ohne Konto, musst du dich nicht anmelden."
                     )
                     bulletRow(
                         icon: "person.crop.circle.badge.checkmark",
                         color: Theme.accent,
-                        text: "Kannst du nichts mehr schauen oder laden, melde dich einmal mit einem kostenlosen aniworld.to-Konto in den Einstellungen (oder direkt hier) an – dann laufen Streams und Downloads wieder ohne Prüfung."
+                        text: "Kommt die Prüfung bei dir öfter, melde dich einmal an – hier oder später in den Einstellungen. Dein Login bleibt nur auf diesem Gerät."
                     )
                 }
                 .padding(18)
@@ -48,20 +48,20 @@ struct AccountRecommendationSheet: View {
                 .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.surface))
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.cardRadius)
-                        .strokeBorder(Color.red.opacity(0.45), lineWidth: 1)
+                        .strokeBorder(Theme.accent.opacity(0.35), lineWidth: 1)
                 )
 
                 Spacer(minLength: 8)
 
                 VStack(spacing: 10) {
                     Button(action: onSignIn) {
-                        Label("Jetzt anmelden (optional)", systemImage: "person.crop.circle.badge.checkmark")
+                        Label("Anmelden", systemImage: "person.crop.circle.badge.checkmark")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(AccentButtonStyle())
 
                     Button(action: onDismiss) {
-                        Text("Verstanden")
+                        Text("Nicht jetzt")
                             .font(.system(.headline, design: .rounded))
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)

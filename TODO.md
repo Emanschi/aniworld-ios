@@ -2,7 +2,8 @@
 
 > Offene Aufgaben müssen laut `AGENTS.md` zuerst vollständig abgearbeitet werden, bevor andere Änderungen vorgenommen werden.
 
-- [ ] **1. Review der Gemini-Änderungen & erneute Analyse von `aniworld.to`**
+- [x] **1. Review der Gemini-Änderungen & erneute Analyse von `aniworld.to`**
+  - Erledigt (2026-12-05): Neue Endpunkte/Parser aus PR #15 sind nötig und gegen die Seite geprüft. Das Gate auf `/r` hängt pro Besucher an `data-redirect-gate-tier` (`none` = direkter 302); laut dxmoc/aniworld-cli#20 entfällt es mit dem Cookie `remember_token` zuverlässig, daher bleibt das optionale Konto. Der Start-Hinweis ist jetzt ein ruhiger Tipp statt „WICHTIGE ÄNDERUNG“.
   - Die Änderungen auf Branch `dev` (PR #15 & PR #16, Commits `095a8b9`..`6b050d4`) durchprüfen: Waren alle Änderungen wirklich nötig? Gegebenenfalls einen Plan für eine optimalere Lösung erstellen.
   - Die Änderungen auf `https://aniworld.to/` selbst noch einmal unabhängig untersuchen.
   - Prüfen, ob die Account-Methode (`remember_token` / optionaler Login gegen das Turnstile-Gate auf `/r`) wirklich notwendig ist oder ob es einen besseren Weg gibt.
@@ -26,3 +27,7 @@
   - Bei Serien, deren nächste Folgen noch nicht erschienen sind (Testfall: `/anime/demons-crest`), listet das neue AniWorld-Design zukünftige Folgen bereits mit der Klasse `upcoming` (`#episode-nav a.upcoming`, `tr.episode-row.upcoming`, Badge `.badge-upcoming` „DEMNÄCHST“ / `.badge-release` Datum, `— TBA —` statt Hostern).
   - `SeriesParser.parseEpisodes` übernimmt diese Einträge aktuell als normale abspielbare Episoden ohne Namen (nur Folgennummer), was beim Start zu einem Wiedergabefehler führt.
   - Diese unveröffentlichten `.upcoming`-Folgen sollen **nicht ausgeblendet**, sondern sichtbar als **„Demnächst“** (inkl. Erscheinungsdatum, falls vorhanden) markiert, **ausgegraut** und **nicht auswählbar bzw. abspielbar** gemacht werden (auch Autoplay, Downloads und `EpisodeWatcher`/Benachrichtigungen dürfen sie nicht als bereits erschienene Folge werten).
+
+- [ ] **7. Weitere Hoster unterstützen: Filemoon und MyVidPlay**
+  - aniworld.to bietet neben VOE und Vidmoly inzwischen auch Filemoon (`filemoon.to/e/...`) und MyVidPlay (`myvidplay.com/e/...`) an (`data-provider-name` am Hoster-Button).
+  - Extraktoren dafür ergänzen, in die Hoster-Priorität/Einstellungen aufnehmen und als Fallback nutzen; Header (Referer) wie bei VOE/Vidmoly prüfen.
