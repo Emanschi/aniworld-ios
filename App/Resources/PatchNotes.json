@@ -1,7 +1,7 @@
 [
   {
-    "version": "0.5.4",
-    "date": "2026-12-02",
+    "version": "0.6.0",
+    "date": "2026-12-05",
     "notes": [
       "Behoben: Cover von Favoriten, Weiterschauen-Einträgen und Statistiken, die vor dem aniworld-Update gespeichert wurden, werden wieder angezeigt statt nur der Anfangsbuchstaben – auch im Widget, im Player und beim Streamen auf andere Geräte. Beim Herunterladen wird das Cover der Serie mitgespeichert und ist so auch offline zu sehen.",
       "Behoben: Downloads brechen nicht mehr gleich ab, wenn ein Hoster einmal hakt – er bekommt einen zweiten Versuch, und schlägt ein Download fehl, steht dort der echte Grund statt „Kein abspielbarer Stream“. Nicht erreichbare Hoster halten den Start nicht mehr lange auf.",
