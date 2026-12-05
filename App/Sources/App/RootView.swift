@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(EpisodeWatcher.self) private var watcher
     @Environment(LibraryStore.self) private var library
     @Environment(AniworldAuthStore.self) private var auth
+    @Environment(DownloadManager.self) private var downloads
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("notice.aniworldAccount054.seen") private var accountNoticeSeen = false
     @State private var updates = AppUpdateChecker.shared
@@ -55,6 +56,15 @@ struct RootView: View {
             if !sync.isConfigured { sync.skipOnboarding() }
         }) {
             SyncOnboardingView()
+        }
+        .sheet(isPresented: Binding<Bool>(
+            // One-time, skippable prompt; waits until no other sheet, alert or the player is up.
+            get: { downloads.showFolderPrompt && didCheckPatchNotes
+                && !isBlockingPresentation && pendingPatchNotes == nil
+                && !updates.shouldShowPopup && !showStats },
+            set: { shown in if !shown { downloads.dismissFolderPrompt() } }
+        )) {
+            DownloadFolderPromptView()
         }
         .sheet(item: conflictBinding) { (info: SyncConflictInfo) in
             SyncConflictSheet(info: info)

@@ -17,6 +17,7 @@ struct SettingsView: View {
                 MobileDataSection()
                 CastSettingsSection()
                 DownloadsSettingsSection()
+                DownloadFolderSection()
                 SyncSection()
                 NotificationsSection()
                 dataSection
