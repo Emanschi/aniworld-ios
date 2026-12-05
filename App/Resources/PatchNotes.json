@@ -3,6 +3,7 @@
     "version": "0.5.4",
     "date": "2026-12-02",
     "notes": [
+      "Behoben: Angekündigte, noch nicht erschienene Folgen stehen jetzt ausgegraut als „Demnächst“ (mit Datum) in der Liste, statt beim Abspielen einen Fehler zu zeigen. Autoplay und Benachrichtigungen warten, bis sie wirklich da sind.",
       "Behoben: Suche, Startseite, Serien, Filme, Genres, Kalender und Stream-Abruf an die neue AniWorld-Website angepasst.",
       "Gespeicherte Favoriten, Weiterschauen-Einträge und Downloads funktionieren automatisch mit den neuen Adressen weiter.",
       "Neu: Optionales AniWorld-Konto in den Einstellungen. Zeigt aniworld.to bei deiner Verbindung vor Streams oder Downloads eine Sicherheitsprüfung, entfällt sie mit Konto. Läuft alles ohne Konto, musst du dich nicht anmelden.",
