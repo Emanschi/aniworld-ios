@@ -187,11 +187,14 @@ final class EpisodeWatcher {
             for number in toFetch.sorted() {
                 if Task.isCancelled { return nil }
                 let fetched: [EpisodeRef] = try await service.episodes(slug: series.slug, season: number)
-                let episodes: [EpisodeRef] = fetched.sorted { $0.number < $1.number }
+                // Announced ("Demnächst") episodes only count once they are released.
+                let episodes: [EpisodeRef] = fetched.filter { !$0.isUpcoming }.sorted { $0.number < $1.number }
                 let old: Int? = counts[String(number)]
                 if let old = old, old >= 0 {
                     if episodes.count > old { newEpisodes.append(contentsOf: Array(episodes.dropFirst(old))) }
-                    counts[String(number)] = max(old, episodes.count)
+                    // Counts stored by older versions included announced episodes; shrink them so
+                    // those episodes are reported once they are actually released.
+                    counts[String(number)] = episodes.count
                 } else if old == nil && !isBaseline {
                     // Komplett neue Staffel bzw. neuer Filmbereich.
                     newEpisodes.append(contentsOf: episodes)

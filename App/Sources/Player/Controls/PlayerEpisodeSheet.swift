@@ -53,9 +53,10 @@ struct PlayerEpisodePanel: View {
                         .foregroundStyle(.white)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
-                    Text(isCurrent ? "\(ep.code) · Läuft gerade" : ep.code)
+                    Text(isCurrent ? "\(ep.code) · Läuft gerade" : ep.isUpcoming ? Self.upcomingText(ep) : ep.code)
                         .font(.system(.caption, design: .rounded))
                         .foregroundStyle(isCurrent ? Theme.accent : Theme.textTertiary)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 if isCurrent {
@@ -77,6 +78,16 @@ struct PlayerEpisodePanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        // Announced episodes are listed greyed out and cannot be started.
+        .disabled(ep.isUpcoming)
+        .opacity(ep.isUpcoming ? 0.45 : 1)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+
+    /// "S01E07 · Demnächst · Freitag, 11.12.2026 ~13:10 Uhr"
+    static func upcomingText(_ ep: EpisodeRef) -> String {
+        var parts = [ep.code, "Demnächst"]
+        if let note = ep.releaseNote, !note.isEmpty { parts.append(note) }
+        return parts.joined(separator: " · ")
     }
 }
