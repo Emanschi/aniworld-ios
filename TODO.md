@@ -17,7 +17,8 @@
   - Downloads sollen in einem lokalen Ordner auf dem Gerät (nicht iCloud!) immer am selben Ort bzw. mit einer festen, eindeutigen Ordnerstruktur gespeichert werden.
   - Jede App-Instanz soll beim Start / Einrichten aus diesem Ordner lesen und bereits vorhandene Downloads automatisch erkennen und in der App anzeigen.
 
-- [ ] **4. Player-Bedienung links auch bei offenem Menü / Intro-&-Outro-Editor ermöglichen**
+- [x] **4. Player-Bedienung links auch bei offenem Menü / Intro-&-Outro-Editor ermöglichen**
+  - Erledigt (2026-12-05): Links neben jedem Panel Play/Pause, ±10 s und Zeitanzeige; im Intro-/Outro-Editor zusätzlich ±1 s und schwächer abgedunkelt.
   - Wenn im Player das Menü oder speziell das Einstellen von Intro-/Outro-Zeiten geöffnet ist, soll man links weiterhin das Video pausieren/abspielen sowie vor- und zurückspulen können, damit sich Start- und Endzeiten leichter exakt setzen lassen.
 
 - [ ] **5. „Fehler melden“ in den Einstellungen**
