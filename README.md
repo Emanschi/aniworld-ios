@@ -183,7 +183,18 @@ scripts/                 IPA-Build, Icon, AltStore-Quelle
 ## Mitmachen
 
 Fehler und Ideen gerne als [Issue](https://github.com/Emanschi/aniworld-ios/issues). Pull Requests
-bitte gegen `dev`. Für Beiträge mit KI-Agents gelten die Regeln in [AGENTS.md](AGENTS.md)
+bitte gegen `dev`.
+
+**Welcher Branch ist was?**
+
+| Branch | Inhalt |
+| --- | --- |
+| `main` | Der Code des **neuesten öffentlichen Releases**. Wird nur bei einem Release aktualisiert (Merge von `dev`). |
+| `dev` | Der **aktuelle Entwicklungsstand**. Hier landen alle fertigen Änderungen vor dem nächsten Release. Er ist nicht als Release geprüft: Er kann zwischendurch nicht kompilieren oder Fehler enthalten. |
+| `name/thema` | Feature-Branches für einzelne Aufgaben, kommen per Pull Request nach `dev`. |
+
+Wer die App nur bauen und nutzen will, nimmt `main` bzw. das Release. Wer mitentwickeln will,
+zweigt von `dev` ab. Offene Aufgaben stehen im [TODO.md auf `dev`](https://github.com/Emanschi/aniworld-ios/blob/dev/TODO.md). Für Beiträge mit KI-Agents gelten die Regeln in [AGENTS.md](AGENTS.md)
 (u. a. Lizenzhinweise und Patchnotes bei jeder sichtbaren Änderung).
 
 ## Haftungsausschluss
