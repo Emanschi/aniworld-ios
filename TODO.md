@@ -8,7 +8,8 @@
   - Die Änderungen auf `https://aniworld.to/` selbst noch einmal unabhängig untersuchen.
   - Prüfen, ob die Account-Methode (`remember_token` / optionaler Login gegen das Turnstile-Gate auf `/r`) wirklich notwendig ist oder ob es einen besseren Weg gibt.
 
-- [ ] **2. Bugfix: Heruntergeladene Serien offline über die Serienseite ansehen**
+- [x] **2. Bugfix: Heruntergeladene Serien offline über die Serienseite ansehen**
+  - Erledigt (2026-12-05): Ohne Verbindung baut die Serienseite Staffeln und Folgen aus den Downloads auf (Hinweis „Keine Verbindung“ + „Erneut versuchen“); sobald das Netz zurück ist, lädt sie automatisch die volle Seite.
   - Aktuell zeigt die Serienseite ohne Internetverbindung „Keine Verbindung“ / kein Internet, sodass man heruntergeladene Folgen nur umständlich über die Downloads-Seite starten kann.
   - Heruntergeladene Serien und Episoden sollen auch offline direkt über die Serienseite angezeigt und abgespielt werden können.
 
