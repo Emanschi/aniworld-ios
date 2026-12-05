@@ -27,7 +27,3 @@
   - Bei Serien, deren nächste Folgen noch nicht erschienen sind (Testfall: `/anime/demons-crest`), listet das neue AniWorld-Design zukünftige Folgen bereits mit der Klasse `upcoming` (`#episode-nav a.upcoming`, `tr.episode-row.upcoming`, Badge `.badge-upcoming` „DEMNÄCHST“ / `.badge-release` Datum, `— TBA —` statt Hostern).
   - `SeriesParser.parseEpisodes` übernimmt diese Einträge aktuell als normale abspielbare Episoden ohne Namen (nur Folgennummer), was beim Start zu einem Wiedergabefehler führt.
   - Diese unveröffentlichten `.upcoming`-Folgen sollen **nicht ausgeblendet**, sondern sichtbar als **„Demnächst“** (inkl. Erscheinungsdatum, falls vorhanden) markiert, **ausgegraut** und **nicht auswählbar bzw. abspielbar** gemacht werden (auch Autoplay, Downloads und `EpisodeWatcher`/Benachrichtigungen dürfen sie nicht als bereits erschienene Folge werten).
-
-- [ ] **7. Weitere Hoster unterstützen: Filemoon und MyVidPlay**
-  - aniworld.to bietet neben VOE und Vidmoly inzwischen auch Filemoon (`filemoon.to/e/...`) und MyVidPlay (`myvidplay.com/e/...`) an (`data-provider-name` am Hoster-Button).
-  - Extraktoren dafür ergänzen, in die Hoster-Priorität/Einstellungen aufnehmen und als Fallback nutzen; Header (Referer) wie bei VOE/Vidmoly prüfen.
