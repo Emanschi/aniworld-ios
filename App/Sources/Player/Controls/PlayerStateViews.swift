@@ -132,9 +132,8 @@ struct PlayerCountdownCard: View {
     @State private var total: Int = 0
 
     private var nextEpisode: EpisodeRef? {
-        guard let index = vm.seasonEpisodes.firstIndex(where: { $0.id == vm.episode.id }),
-              index + 1 < vm.seasonEpisodes.count else { return nil }
-        return vm.seasonEpisodes[index + 1]
+        guard let index = vm.seasonEpisodes.firstIndex(where: { $0.id == vm.episode.id }) else { return nil }
+        return vm.seasonEpisodes[(index + 1)...].first { !$0.isUpcoming }
     }
 
     private var fraction: Double {
