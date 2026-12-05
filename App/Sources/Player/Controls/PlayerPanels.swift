@@ -18,11 +18,27 @@ struct PlayerPanelHost: View {
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            Color.black.opacity(0.45)
+            // Lighter dim for the intro editor so the frame stays readable while setting times.
+            Color.black.opacity(panel == .introEditor ? 0.2 : 0.45)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { onClose() }
                 .transition(.opacity)
+            // Play/pause and seeking stay available in the free area left of the panel
+            // (only when there is room for it, i.e. not in a narrow portrait layout).
+            GeometryReader { geo in
+                if geo.size.width - 360 >= 260 {
+                    HStack(spacing: 0) {
+                        PlayerPanelMiniControls(vm: vm, fineSteps: panel == .introEditor)
+                            .frame(maxWidth: .infinity)
+                        Color.clear
+                            .frame(width: 360)
+                            .allowsHitTesting(false)
+                    }
+                    .frame(maxHeight: .infinity)
+                }
+            }
+            .transition(.opacity)
             panelBody
                 .frame(width: 360)
                 .frame(maxHeight: .infinity)
@@ -49,6 +65,63 @@ struct PlayerPanelHost: View {
         case .introEditor:
             PlayerIntroEditorPanel(vm: vm, onClose: onClose)
         }
+    }
+}
+
+/// Compact transport controls shown left of an open panel: play/pause and ±10 s, plus ±1 s
+/// steps in the intro editor so start and end times can be set exactly.
+struct PlayerPanelMiniControls: View {
+    let vm: PlayerViewModel
+    let fineSteps: Bool
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("\(PlayerFormat.time(vm.position)) / \(PlayerFormat.time(vm.duration))")
+                .font(.system(.footnote, design: .rounded).weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.9))
+            HStack(spacing: 10) {
+                if fineSteps {
+                    stepButton("gobackward", label: "1 Sekunde zurück", text: "−1") { vm.seek(by: -1) }
+                }
+                stepButton("gobackward.10", label: "10 Sekunden zurück") { vm.seek(by: -10) }
+                Button {
+                    vm.togglePlayPause()
+                } label: {
+                    Image(systemName: vm.isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 22, weight: .bold))
+                        .frame(width: 54, height: 54)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel(vm.isPaused ? "Abspielen" : "Pause")
+                stepButton("goforward.10", label: "10 Sekunden vor") { vm.seek(by: 10) }
+                if fineSteps {
+                    stepButton("goforward", label: "1 Sekunde vor", text: "+1") { vm.seek(by: 1) }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.black.opacity(0.35)))
+    }
+
+    private func stepButton(_ systemName: String, label: String, text: String? = nil,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if let text {
+                    Text(text).font(.system(size: 15, weight: .bold, design: .rounded))
+                } else {
+                    Image(systemName: systemName).font(.system(size: 18, weight: .semibold))
+                }
+            }
+            .frame(width: 42, height: 42)
+            .background(.ultraThinMaterial, in: Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(label)
     }
 }
 
