@@ -145,8 +145,17 @@ struct SeriesDetailView: View {
             Text("„Nur im WLAN herunterladen“ ist aktiv. Der Download startet automatisch, sobald du im WLAN bist.")
         }
         .task(id: series.slug) {
-            await vm.load(series: series, preferredSeason: lastWatched?.episode.season, service: service)
-            if let detail = vm.detail { stats.noteSeries(detail) }
+            await vm.load(series: series, preferredSeason: lastWatched?.episode.season, service: service,
+                          downloaded: downloadedEpisodes)
+            if let detail = vm.detail, !vm.isOffline { stats.noteSeries(detail) }
+        }
+        .onChange(of: network.isOnline) { _, online in
+            // Offline page: load the full page as soon as the connection is back.
+            guard online, vm.isOffline else { return }
+            Task {
+                await vm.load(series: series, preferredSeason: vm.selectedSeason, service: service,
+                              downloaded: downloadedEpisodes)
+            }
         }
     }
 
@@ -370,7 +379,8 @@ struct SeriesDetailView: View {
         case .failed(let error):
             ErrorStateView(error: error) {
                 Task {
-                    await vm.reload(series: series, preferredSeason: lastWatched?.episode.season, service: service)
+                    await vm.reload(series: series, preferredSeason: lastWatched?.episode.season, service: service,
+                                    downloaded: downloadedEpisodes)
                 }
             }
         case .loading:
@@ -382,13 +392,44 @@ struct SeriesDetailView: View {
             case .failed(let error):
                 ErrorStateView(error: error) {
                     Task {
-                        await vm.reload(series: series, preferredSeason: lastWatched?.episode.season, service: service)
+                        await vm.reload(series: series, preferredSeason: lastWatched?.episode.season, service: service,
+                                        downloaded: downloadedEpisodes)
                     }
                 }
             case .loaded:
                 episodeList
             }
         }
+    }
+
+    /// Downloaded episodes of this series (for the offline page).
+    private var downloadedEpisodes: [EpisodeRef] {
+        downloads.records.filter { $0.series.slug == series.slug }.map(\.episode)
+    }
+
+    private var offlineBanner: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "wifi.slash")
+                .foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Keine Verbindung – hier stehen nur deine heruntergeladenen Folgen.")
+                    .font(.system(.footnote, design: .rounded).weight(.semibold))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Erneut versuchen") {
+                    Task {
+                        await vm.load(series: series, preferredSeason: vm.selectedSeason, service: service,
+                                      downloaded: downloadedEpisodes)
+                    }
+                }
+                .font(.system(.footnote, design: .rounded).weight(.bold))
+                .tint(Theme.accent)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surfaceHigh.opacity(0.7)))
     }
 
     private var episodeSkeleton: some View {
@@ -411,6 +452,9 @@ struct SeriesDetailView: View {
                 .padding(.vertical, 24)
         } else {
             VStack(spacing: 10) {
+                if vm.isOffline {
+                    offlineBanner
+                }
                 HStack {
                     if downloads.hasDownloads(in: episodes) {
                         Button(role: .destructive) {
@@ -423,15 +467,18 @@ struct SeriesDetailView: View {
                         .tint(Color.red)
                     }
                     Spacer()
-                    Button {
-                        requestDownload(episodes)
-                        Haptics.impact()
-                    } label: {
-                        Label(isFilmsSelected ? "Alle Filme laden" : "Ganze Staffel laden",
-                              systemImage: "arrow.down.circle")
-                            .font(.subheadline.weight(.semibold))
+                    // Offline the list holds only downloads, so there is nothing left to load.
+                    if !vm.isOffline {
+                        Button {
+                            requestDownload(episodes.filter { !$0.isUpcoming })
+                            Haptics.impact()
+                        } label: {
+                            Label(isFilmsSelected ? "Alle Filme laden" : "Ganze Staffel laden",
+                                  systemImage: "arrow.down.circle")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .tint(Theme.accent)
                     }
-                    .tint(Theme.accent)
                 }
                 LazyVStack(spacing: 10) {
                     ForEach(episodes) { episode in
@@ -443,7 +490,9 @@ struct SeriesDetailView: View {
                         ) {
                             play(episode, episodes: episodes, fromStart: false)
                         }
-                        .contextMenu { episodeMenu(episode, in: episodes) }
+                        .contextMenu {
+                            if !episode.isUpcoming { episodeMenu(episode, in: episodes) }
+                        }
                     }
                 }
             }
@@ -550,9 +599,10 @@ struct SeriesDetailView: View {
             let hasProgress = library.hasProgress(seriesSlug: slug)
             if hasDownloads || hasProgress || !vm.seasons.isEmpty {
                 Menu {
-                    if let season = vm.selectedSeason, !library.allWatched(vm.currentEpisodes) {
+                    let released = vm.currentEpisodes.filter { !$0.isUpcoming }
+                    if let season = vm.selectedSeason, !library.allWatched(released) {
                         Button {
-                            library.markWatched(vm.currentEpisodes, series: displaySummary)
+                            library.markWatched(released, series: displaySummary)
                             Haptics.success()
                         } label: {
                             Label(season == 0 ? "Alle Filme als gesehen markieren"
@@ -654,10 +704,12 @@ struct EpisodeRow: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(displayTitle)
                             .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                            .foregroundStyle(watched ? Theme.textSecondary : .white)
+                            .foregroundStyle(watched || episode.isUpcoming ? Theme.textSecondary : .white)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        if fraction > 0.01 {
+                        if episode.isUpcoming {
+                            upcomingLabel
+                        } else if fraction > 0.01 {
                             ProgressBar(value: fraction, height: 3)
                         }
                     }
@@ -667,12 +719,36 @@ struct EpisodeRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
-            DownloadButton(state: downloadState, action: onDownloadTap)
+            // Announced episodes are shown but cannot be played or downloaded yet.
+            .disabled(episode.isUpcoming)
+            if !episode.isUpcoming {
+                DownloadButton(state: downloadState, action: onDownloadTap)
+            }
         }
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface)
         )
+        .opacity(episode.isUpcoming ? 0.55 : 1)
+        .accessibilityHint(episode.isUpcoming ? "Noch nicht erschienen" : "")
+    }
+
+    /// "DEMNÄCHST" badge plus the release date the site announces, if any.
+    private var upcomingLabel: some View {
+        HStack(spacing: 6) {
+            Text("DEMNÄCHST")
+                .font(.system(.caption2, design: .rounded).weight(.heavy))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Theme.accent.opacity(0.6)))
+            if let note = episode.releaseNote, !note.isEmpty {
+                Text(note)
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
     }
 
     private var numberBadge: some View {
@@ -685,7 +761,10 @@ struct EpisodeRow: View {
 
     @ViewBuilder
     private var trailingIcon: some View {
-        if watched {
+        if episode.isUpcoming {
+            Image(systemName: "clock")
+                .foregroundStyle(Theme.textTertiary)
+        } else if watched {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Theme.success)
         } else {

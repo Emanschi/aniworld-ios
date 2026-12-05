@@ -762,17 +762,19 @@ final class PlayerViewModel {
 
     var hasPrevious: Bool {
         guard let i = seasonEpisodes.firstIndex(where: { $0.id == episode.id }) else { return false }
-        return i > 0
+        return seasonEpisodes[..<i].contains { !$0.isUpcoming }
     }
 
     func playPrevious() {
-        guard let i = seasonEpisodes.firstIndex(where: { $0.id == episode.id }), i > 0 else { return }
-        playEpisode(seasonEpisodes[i - 1])
+        guard let i = seasonEpisodes.firstIndex(where: { $0.id == episode.id }),
+              let previous = seasonEpisodes[..<i].last(where: { !$0.isUpcoming }) else { return }
+        playEpisode(previous)
     }
 
-    /// Switches to any episode of `seasonEpisodes` in place.
+    /// Switches to any released episode of `seasonEpisodes` in place.
     func playEpisode(_ episode: EpisodeRef) {
-        guard episode.id != self.episode.id, seasonEpisodes.contains(where: { $0.id == episode.id }) else { return }
+        guard episode.id != self.episode.id, !episode.isUpcoming,
+              seasonEpisodes.contains(where: { $0.id == episode.id }) else { return }
         switchEpisode(to: episode, episodes: seasonEpisodes, startAt: nil)
     }
 

@@ -3,6 +3,11 @@
     "version": "0.5.4",
     "date": "2026-12-02",
     "notes": [
+      "Behoben: Ohne Internet zeigt die Serienseite jetzt deine heruntergeladenen Folgen und spielt sie direkt ab, statt nur „Keine Verbindung“ anzuzeigen.",
+      "Neu: Download-Ordner. Wähle in den Einstellungen einen Ordner auf deinem Gerät (nicht iCloud), in dem deine Downloads gespeichert werden. Sie überstehen so eine Neuinstallation der App und werden danach automatisch wiedererkannt; vorhandene Downloads lassen sich mit einem Tippen in den Ordner verschieben.",
+      "Behoben: Angekündigte, noch nicht erschienene Folgen stehen jetzt ausgegraut als „Demnächst“ (mit Datum) in der Liste, statt beim Abspielen einen Fehler zu zeigen. Autoplay und Benachrichtigungen warten, bis sie wirklich da sind.",
+      "Neu: „Fehler melden“ in den Einstellungen unter Info führt direkt zur Fehlerseite auf GitHub.",
+      "Ist im Player ein Menü offen, z. B. zum Festlegen von Intro und Outro, kannst du links weiter pausieren und spulen – im Intro-Editor auch sekundengenau.",
       "Behoben: Suche, Startseite, Serien, Filme, Genres, Kalender und Stream-Abruf an die neue AniWorld-Website angepasst.",
       "Gespeicherte Favoriten, Weiterschauen-Einträge und Downloads funktionieren automatisch mit den neuen Adressen weiter.",
       "Neu: Optionales AniWorld-Konto in den Einstellungen. Zeigt aniworld.to bei deiner Verbindung vor Streams oder Downloads eine Sicherheitsprüfung, entfällt sie mit Konto. Läuft alles ohne Konto, musst du dich nicht anmelden.",

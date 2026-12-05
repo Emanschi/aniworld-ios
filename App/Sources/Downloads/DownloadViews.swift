@@ -100,11 +100,19 @@ struct DownloadsView: View {
     var body: some View {
         Group {
             if downloads.records.isEmpty && downloads.jobs.isEmpty {
-                ContentUnavailableView(
-                    "Keine Downloads",
-                    systemImage: "arrow.down.circle",
-                    description: Text("Tippe bei einer Folge auf den Download-Pfeil, um sie offline zu speichern.")
-                )
+                VStack(spacing: 12) {
+                    ContentUnavailableView(
+                        "Keine Downloads",
+                        systemImage: "arrow.down.circle",
+                        description: Text("Tippe bei einer Folge auf den Download-Pfeil, um sie offline zu speichern.")
+                    )
+                    if downloads.folderState != .ready {
+                        DownloadFolderHint()
+                            .padding(14)
+                            .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.surface))
+                            .padding(.horizontal, Theme.screenPadding)
+                    }
+                }
             } else {
                 list
             }
@@ -148,6 +156,13 @@ struct DownloadsView: View {
     private var list: some View {
         @Bindable var settings = settings
         List {
+            if downloads.folderState != .ready {
+                Section {
+                    DownloadFolderHint()
+                        .listRowBackground(Theme.surface)
+                }
+            }
+
             Section {
                 HStack {
                     Image(systemName: "internaldrive")
