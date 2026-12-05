@@ -186,9 +186,20 @@ final class DownloadSessionDelegate: NSObject, AVAssetDownloadDelegate, URLSessi
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let id = task.taskDescription else { return }
         if (error as NSError).code == NSURLErrorCancelled { return }
-        let message = error.localizedDescription
+        let message = Self.describe(error)
         let m = manager
         Task { @MainActor in m?.failed(id: id, message: message) }
+    }
+
+    /// Error text plus domain/code (and the underlying error), so a failure on the device can be diagnosed
+    /// from the message shown in the download list.
+    static func describe(_ error: Error) -> String {
+        let ns = error as NSError
+        var text = "\(ns.localizedDescription) (\(ns.domain) \(ns.code)"
+        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+            text += ", \(underlying.domain) \(underlying.code)"
+        }
+        return text + ")"
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
@@ -225,7 +236,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @Observable
 final class DownloadManager {
     static let maxConcurrent = 2
-    static let maxHosterAttempts = 3
+    /// Failed transfers in total before a job gives up.
+    static let maxTransferAttempts = 4
+    /// Failed transfers of one hoster before it is skipped for this job.
+    static let maxFailuresPerHoster = 2
     private static let hlsSessionID = "com.aniworldios.app.downloads.hls"
     private static let fileSessionID = "com.aniworldios.app.downloads.file"
 
@@ -410,6 +424,8 @@ final class DownloadManager {
         job.progress = 0
         job.triedHosters = []
         job.errorMessage = nil
+        job.hosterErrors = nil
+        job.transferFailures = nil
         jobs[id] = job
         saveIndex()
         pump()
@@ -602,8 +618,22 @@ final class DownloadManager {
         } catch {
             if Task.isCancelled || error is CancellationError { return }
             if let a = error as? AniworldError, a == .cancelled { return }
+            // After transfer errors the resolver only reports "no stream" because the failed hosters are
+            // excluded; show the real transfer errors instead.
+            if let a = error as? AniworldError, a == .noPlayableStream,
+               let summary = jobs[id].flatMap(Self.transferErrorSummary) {
+                markFailed(id: id, message: summary)
+                return
+            }
             markFailed(id: id, message: Self.message(for: error))
         }
+    }
+
+    /// "Download fehlgeschlagen – Vidmoly: <error>" from the recorded transfer errors, nil if there are none.
+    private static func transferErrorSummary(_ job: DownloadJob) -> String? {
+        guard let errors = job.hosterErrors, !errors.isEmpty else { return nil }
+        let parts = errors.keys.sorted().map { "\($0): \(errors[$0] ?? "")" }
+        return "Download fehlgeschlagen – " + parts.joined(separator: " · ")
     }
 
     private func begin(stream: ResolvedStream, language: StreamLanguage?, id: String) {
@@ -1037,16 +1067,26 @@ final class DownloadManager {
         resolveTasks[id] = nil
         wifiOnlyTasks.remove(id)
         suspendedForWiFi.remove(id)
-        if let hoster = job.currentHoster, !job.triedHosters.contains(hoster) {
-            job.triedHosters.append(hoster)
+        var failures = job.transferFailures ?? [:]
+        if let hoster = job.currentHoster {
+            var errors = job.hosterErrors ?? [:]
+            errors[hoster] = message
+            job.hosterErrors = errors
+            failures[hoster, default: 0] += 1
+            // Often only one hoster works at all, so it gets a second try before it is skipped.
+            if failures[hoster, default: 0] >= Self.maxFailuresPerHoster, !job.triedHosters.contains(hoster) {
+                job.triedHosters.append(hoster)
+            }
         }
+        job.transferFailures = failures
         job.currentHoster = nil
         job.progress = 0
-        job.errorMessage = message
-        if job.triedHosters.count < Self.maxHosterAttempts {
+        if failures.values.reduce(0, +) < Self.maxTransferAttempts {
             job.status = .queued
+            job.errorMessage = message
         } else {
             job.status = .failed
+            job.errorMessage = Self.transferErrorSummary(job) ?? message
         }
         jobs[id] = job
         saveIndex()

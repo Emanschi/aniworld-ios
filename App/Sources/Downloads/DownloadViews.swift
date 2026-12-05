@@ -304,7 +304,8 @@ struct DownloadsView: View {
                     Text(job.errorMessage ?? "Download fehlgeschlagen")
                         .font(.caption)
                         .foregroundStyle(Color.red)
-                        .lineLimit(2)
+                        .lineLimit(4)
+                        .textSelection(.enabled)
                 }
             }
             Spacer(minLength: 0)

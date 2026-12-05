@@ -254,6 +254,29 @@ final class HTTPClientTests: XCTestCase {
         XCTAssertEqual(text, "ok")
     }
 
+    private struct TimingOut: HTTPFetching {
+        let counter = Counter()
+        func send(_ request: URLRequest) async throws -> HTTPResponse {
+            _ = await counter.next()
+            throw URLError(.timedOut)
+        }
+        func probeStatus(_ request: URLRequest) async throws -> Int { 200 }
+    }
+
+    func testShortTimeoutRequestIsNotRetried() async {
+        let transport = TimingOut()
+        let client = HTTPClient(transport: transport, throttle: RequestThrottle(gap: .zero), backoffScale: 0)
+        _ = try? await client.get(URL(string: "https://mirror.example/e/x")!, timeout: 5)
+        let quick = await transport.counter.n
+        XCTAssertEqual(quick, 1)
+
+        let normal = TimingOut()
+        let normalClient = HTTPClient(transport: normal, throttle: RequestThrottle(gap: .zero), backoffScale: 0)
+        _ = try? await normalClient.get(URL(string: "https://mirror.example/e/x")!)
+        let retried = await normal.counter.n
+        XCTAssertEqual(retried, HTTPClient.maxRetries + 1)
+    }
+
     func testThrowsHTTPErrorForPersistent404() async {
         let client = HTTPClient(transport: Flaky(statuses: [404]), throttle: RequestThrottle(gap: .zero), backoffScale: 0)
         do {
