@@ -57,6 +57,10 @@ final class PlayerViewModel {
     private(set) var cellularWarningVisible = false
     /// True while the current episode plays from a downloaded file.
     private(set) var isOfflinePlayback = false
+    /// Presented when aniworld.to demands a browser verification (Cloudflare Turnstile / Altcha).
+    var verificationRequest: VerificationRequest?
+    /// True when the current error state is a Cloudflare / Turnstile gate that the user can verify.
+    private(set) var isVerificationRequired = false
     private static var cellularWarningShownThisSession = false
     @ObservationIgnored private var celebrationTask: Task<Void, Never>?
 
@@ -111,6 +115,9 @@ final class PlayerViewModel {
     @ObservationIgnored private var failObserver: NSObjectProtocol?
     @ObservationIgnored private var triedHosters: Set<String> = []
     @ObservationIgnored private var autoFallbackUsed = false
+    @ObservationIgnored private var hasAutoPromptedVerification = false
+    @ObservationIgnored private var lastRequestedLanguage: StreamLanguage?
+    @ObservationIgnored private var lastExcludedHosters: Set<String> = []
     @ObservationIgnored private var readyHandled = false
     @ObservationIgnored private var readyForSaving = false
     @ObservationIgnored private var pendingStart: Double = 0
@@ -271,8 +278,12 @@ final class PlayerViewModel {
         recomputeSkipTimes()
         generation += 1
         let gen = generation
+        isScrubbing = false
         player.pause()
         readyForSaving = false
+        isVerificationRequired = false
+        lastRequestedLanguage = language
+        lastExcludedHosters = excluding
         state = .loading("Lade Hoster…")
         loadTask = Task { [weak self] in
             await self?.runLoad(gen: gen, startAt: startAt, language: language, excluding: excluding)
@@ -328,6 +339,7 @@ final class PlayerViewModel {
                 if let c = candidate, languages.contains(c) { chosen = c; break }
             }
             if chosen == nil { chosen = languages.first }
+            lastRequestedLanguage = chosen
             availableHosters = Self.uniqueNames(hosters.filter { chosen == nil || $0.language == chosen })
 
             state = .loading(settings.verifyStreams ? "Prüfe Hoster…" : "Löse Stream auf…")
@@ -343,6 +355,16 @@ final class PlayerViewModel {
         } catch {
             guard gen == generation, !Task.isCancelled, !(error is CancellationError) else { return }
             if let a = error as? AniworldError, a == .cancelled { return }
+            if let a = error as? AniworldError, case .cloudflareChallenge = a {
+                isVerificationRequired = true
+                state = .error(Self.message(for: error))
+                if !hasAutoPromptedVerification, coordinator?.isMinimized != true {
+                    hasAutoPromptedVerification = true
+                    openVerification()
+                }
+                return
+            }
+            isVerificationRequired = false
             state = .error(Self.message(for: error))
         }
     }
@@ -740,17 +762,19 @@ final class PlayerViewModel {
 
     var hasPrevious: Bool {
         guard let i = seasonEpisodes.firstIndex(where: { $0.id == episode.id }) else { return false }
-        return i > 0
+        return seasonEpisodes[..<i].contains { !$0.isUpcoming }
     }
 
     func playPrevious() {
-        guard let i = seasonEpisodes.firstIndex(where: { $0.id == episode.id }), i > 0 else { return }
-        playEpisode(seasonEpisodes[i - 1])
+        guard let i = seasonEpisodes.firstIndex(where: { $0.id == episode.id }),
+              let previous = seasonEpisodes[..<i].last(where: { !$0.isUpcoming }) else { return }
+        playEpisode(previous)
     }
 
-    /// Switches to any episode of `seasonEpisodes` in place.
+    /// Switches to any released episode of `seasonEpisodes` in place.
     func playEpisode(_ episode: EpisodeRef) {
-        guard episode.id != self.episode.id, seasonEpisodes.contains(where: { $0.id == episode.id }) else { return }
+        guard episode.id != self.episode.id, !episode.isUpcoming,
+              seasonEpisodes.contains(where: { $0.id == episode.id }) else { return }
         switchEpisode(to: episode, episodes: seasonEpisodes, startAt: nil)
     }
 
@@ -769,6 +793,9 @@ final class PlayerViewModel {
         hasNext = false
         triedHosters = []
         autoFallbackUsed = false
+        hasAutoPromptedVerification = false
+        verificationRequest = nil
+        isVerificationRequired = false
         position = 0
         duration = 0
         coordinator?.activeSession?.episode = next
@@ -1233,6 +1260,71 @@ final class PlayerViewModel {
         if let currentHoster { triedHosters.insert(currentHoster) }
         autoFallbackUsed = false
         beginLoad(startAt: resumePosition(), language: currentLanguage, excluding: triedHosters)
+    }
+
+    // MARK: Verification
+
+    func openVerification() {
+        guard !isShutdown else { return }
+        let excluded = Set(lastExcludedHosters.map { $0.lowercased() })
+        let hosterPriority = settings?.streamPreferences.hosterPriority ?? StreamPreferences.default.hosterPriority
+        let preferredHoster = hosterPriority.first { !excluded.contains($0.lowercased()) }
+        let preferredLang = lastRequestedLanguage ?? currentLanguage ?? library?.preferredLanguage(seriesSlug: series.slug)
+        verificationRequest = VerificationRequest(
+            episodeURL: AniworldClient.canonicalURL(for: episode),
+            preferredHoster: preferredHoster,
+            preferredLanguage: preferredLang
+        )
+    }
+
+    func completeVerification(_ result: VerificationResult) {
+        verificationRequest = nil
+        isVerificationRequired = false
+        guard let embedURL = result.embedURL, let hoster = result.hoster else {
+            retry()
+            return
+        }
+        let targetLang = result.language ?? lastRequestedLanguage ?? currentLanguage
+        beginVerifiedLoad(embedURL: embedURL, hoster: hoster, language: targetLang, startAt: resumePosition())
+    }
+
+    func cancelVerification() {
+        verificationRequest = nil
+    }
+
+    private func beginVerifiedLoad(embedURL: URL, hoster: String, language: StreamLanguage?, startAt: Double?) {
+        guard !isShutdown else { return }
+        loadTask?.cancel()
+        countdownTask?.cancel()
+        skipTimesTask?.cancel()
+        countdown = nil
+        generation += 1
+        let gen = generation
+        player.pause()
+        readyForSaving = false
+        isVerificationRequired = false
+        state = .loading("Löse Stream auf…")
+        loadTask = Task { [weak self] in
+            await self?.runVerifiedLoad(gen: gen, embedURL: embedURL, hoster: hoster,
+                                        language: language, startAt: startAt)
+        }
+    }
+
+    private func runVerifiedLoad(gen: Int, embedURL: URL, hoster: String, language: StreamLanguage?,
+                                 startAt: Double?) async {
+        guard let service, let settings else { return }
+        do {
+            let stream = try await service.resolveVerifiedRedirect(
+                embedURL, hoster: hoster, language: language, verify: settings.verifyStreams)
+            guard gen == generation else { return }
+            loadSkipTimes(service: service, gen: gen)
+            let start = startAt ?? savedStartPosition()
+            attach(stream: stream, language: stream.language ?? language, start: start, gen: gen)
+        } catch {
+            guard gen == generation, !Task.isCancelled, !(error is CancellationError) else { return }
+            // Direct embed failed or wasn't a supported extractor: fall back to full resolution with synced cookies.
+            await runLoad(gen: gen, startAt: startAt, language: language, excluding: [])
+        }
     }
 
     // MARK: Errors

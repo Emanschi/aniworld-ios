@@ -7,11 +7,17 @@ struct RootView: View {
     @Environment(LibrarySyncService.self) private var sync
     @Environment(EpisodeWatcher.self) private var watcher
     @Environment(LibraryStore.self) private var library
+    @Environment(AniworldAuthStore.self) private var auth
+    @Environment(DownloadManager.self) private var downloads
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("notice.aniworldAccount054.seen") private var accountNoticeSeen = false
     @State private var updates = AppUpdateChecker.shared
     @State private var patchNotes: PatchNotesPayload?
     @State private var pendingPatchNotes: [PatchNoteEntry]?
     @State private var didCheckPatchNotes = false
+    @State private var showAccountNotice = false
+    @State private var pendingLoginFromNotice = false
+    @State private var showAccountLogin = false
     @State private var showStats = false
     @State private var pendingDeepLink: URL?
     @Environment(\.openURL) private var openURL
@@ -51,6 +57,15 @@ struct RootView: View {
         }) {
             SyncOnboardingView()
         }
+        .sheet(isPresented: Binding<Bool>(
+            // One-time, skippable prompt; waits until no other sheet, alert or the player is up.
+            get: { downloads.showFolderPrompt && didCheckPatchNotes
+                && !isBlockingPresentation && pendingPatchNotes == nil
+                && !updates.shouldShowPopup && !showStats },
+            set: { shown in if !shown { downloads.dismissFolderPrompt() } }
+        )) {
+            DownloadFolderPromptView()
+        }
         .sheet(item: conflictBinding) { (info: SyncConflictInfo) in
             SyncConflictSheet(info: info)
         }
@@ -59,7 +74,8 @@ struct RootView: View {
             isPresented: Binding<Bool>(
                 // Only when no other sheet (sync setup, patch notes) or the player is on screen.
                 get: { updates.shouldShowPopup && playback.activeSession == nil
-                    && patchNotes == nil && !sync.showOnboarding },
+                    && patchNotes == nil && !sync.showOnboarding
+                    && !showAccountNotice && !showAccountLogin },
                 set: { shown in if !shown { updates.postpone() } }
             ),
             presenting: updates.availableUpdate
@@ -76,6 +92,32 @@ struct RootView: View {
         }
         .sheet(item: $patchNotes) { (payload: PatchNotesPayload) in
             PatchNotesSheet(entries: payload.entries)
+        }
+        .sheet(isPresented: $showAccountNotice, onDismiss: {
+            accountNoticeSeen = true
+            if pendingLoginFromNotice {
+                pendingLoginFromNotice = false
+                showAccountLogin = true
+            } else {
+                processDeferred()
+            }
+        }) {
+            AccountRecommendationSheet(
+                onSignIn: {
+                    pendingLoginFromNotice = true
+                    accountNoticeSeen = true
+                    showAccountNotice = false
+                },
+                onDismiss: {
+                    accountNoticeSeen = true
+                    showAccountNotice = false
+                }
+            )
+        }
+        .sheet(isPresented: $showAccountLogin, onDismiss: {
+            processDeferred()
+        }) {
+            AniworldLoginSheet()
         }
         .sheet(item: $watcher.pendingOpenSeries) { (series: SeriesSummary) in
             NavigationStack {
@@ -104,6 +146,7 @@ struct RootView: View {
                 didCheckPatchNotes = true
                 pendingPatchNotes = PatchNotesStore.consumePendingNotes()
                 presentPatchNotesIfPossible()
+                presentAccountNoticeIfPossible()
             }
             await updates.check()
         }
@@ -137,7 +180,9 @@ struct RootView: View {
 
     /// True, solange ein Sheet von RootView oder der Player (nicht minimiert) im Vordergrund ist.
     private var isBlockingPresentation: Bool {
-        sync.showOnboarding || sync.conflict != nil || patchNotes != nil || watcher.pendingOpenSeries != nil || showStats
+        sync.showOnboarding || sync.conflict != nil || patchNotes != nil
+            || showAccountNotice || showAccountLogin
+            || watcher.pendingOpenSeries != nil || showStats
             || (playback.activeSession != nil && !playback.isMinimized)
     }
 
@@ -160,7 +205,7 @@ struct RootView: View {
             if let series = library.history.first(where: { $0.series.slug == slug })?.series
                 ?? library.favorites.first(where: { $0.series.slug == slug })?.series {
                 watcher.pendingOpenSeries = series
-            } else if let pageURL = URL(string: "https://aniworld.to/anime/stream/\(slug)") {
+            } else if let pageURL = URL(string: "https://aniworld.to/anime/\(slug)") {
                 watcher.pendingOpenSeries = SeriesSummary(slug: slug, title: slug, url: pageURL)
             }
         case "stats":
@@ -170,22 +215,32 @@ struct RootView: View {
         }
     }
 
-    /// Wer zuerst da war, bleibt oben; der andere (Deep Link / Patchnotes) folgt nach dem Schließen.
+    /// Wer zuerst da war, bleibt oben; der andere (Deep Link / Patchnotes / Hinweis) folgt nach dem Schließen.
     private func processDeferred() {
         if let url = pendingDeepLink, !isBlockingPresentation {
             pendingDeepLink = nil
             applyDeepLink(url)
         }
         presentPatchNotesIfPossible()
+        presentAccountNoticeIfPossible()
     }
 
     /// Shows pending patch notes only while no other sheet / cover is up.
     private func presentPatchNotesIfPossible() {
         guard let entries = pendingPatchNotes, patchNotes == nil else { return }
         guard !sync.showOnboarding, sync.conflict == nil, playback.activeSession == nil,
+              !showAccountNotice, !showAccountLogin,
               watcher.pendingOpenSeries == nil, !showStats else { return }
         pendingPatchNotes = nil
         patchNotes = PatchNotesPayload(entries: entries)
+    }
+
+    /// Shows the one-time red account recommendation popup after update / patch notes.
+    private func presentAccountNoticeIfPossible() {
+        guard !accountNoticeSeen, !auth.isSignedIn, !showAccountNotice, !showAccountLogin else { return }
+        guard !sync.showOnboarding, sync.conflict == nil, patchNotes == nil, pendingPatchNotes == nil,
+              playback.activeSession == nil, watcher.pendingOpenSeries == nil, !showStats else { return }
+        showAccountNotice = true
     }
 }
 

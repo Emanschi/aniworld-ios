@@ -14,11 +14,23 @@ final class ImageMemoryCache: @unchecked Sendable {
 }
 
 /// Downloads images through URLSession (which uses the shared URLCache on disk).
+/// Parallel requests for the same URL share one download.
 actor ImageLoader {
     static let shared = ImageLoader()
 
+    private var inflight: [URL: Task<UIImage?, Never>] = [:]
+
     func load(_ url: URL) async -> UIImage? {
         if let cached = ImageMemoryCache.shared.image(for: url) { return cached }
+        if let task = inflight[url] { return await task.value }
+        let task = Task<UIImage?, Never> { await Self.fetch(url) }
+        inflight[url] = task
+        let image = await task.value
+        inflight[url] = nil
+        return image
+    }
+
+    private static func fetch(_ url: URL) async -> UIImage? {
         var request = URLRequest(url: url)
         request.cachePolicy = .returnCacheDataElseLoad
         guard let data = try? await URLSession.shared.data(for: request).0,
@@ -108,20 +120,35 @@ struct CoverImage: View {
     }
 }
 
-/// Cover of a series; fetches the cover lazily via `CoverProvider` when the summary has none.
+/// Cover of a series. Prefers the cover saved with downloads (works offline); fetches the current
+/// cover link via `CoverProvider` when the summary has none or its stored link no longer loads
+/// (favorites saved before the site redesign keep old, now dead links).
 struct SeriesCover: View {
     let series: SeriesSummary
     var aspect: CGFloat = 2.0 / 3.0
     var cornerRadius: CGFloat = Theme.cardRadius
 
     @Environment(\.aniworld) private var service
+    @Environment(LibraryStore.self) private var library: LibraryStore?
     @State private var fetched: URL?
 
+    private var offlineURL: URL? { OfflineCoverStore.shared.fileURL(for: series.slug) }
+
     var body: some View {
-        CoverImage(url: series.coverURL ?? fetched, title: series.title, aspect: aspect, cornerRadius: cornerRadius)
-            .task(id: series.slug) {
-                guard series.coverURL == nil, fetched == nil else { return }
-                fetched = await CoverProvider.shared.coverURL(slug: series.slug, service: service)
+        CoverImage(url: offlineURL ?? fetched ?? series.coverURL, title: series.title,
+                   aspect: aspect, cornerRadius: cornerRadius)
+            .task(id: "\(series.slug)|\(series.coverURL?.absoluteString ?? "")") {
+                guard offlineURL == nil, fetched == nil else { return }
+                if let url = series.coverURL, await ImageLoader.shared.load(url) != nil { return }
+                if Task.isCancelled { return }
+                if let fresh = await CoverProvider.shared.coverURL(slug: series.slug, service: service),
+                   fresh != series.coverURL {
+                    fetched = fresh
+                    // Remember the new link so saved entries do not look it up again on every start.
+                    var updated = series
+                    updated.coverURL = fresh
+                    library?.refreshCover(updated)
+                }
             }
     }
 }
@@ -178,5 +205,14 @@ actor CoverProvider {
         } else {
             waiters.removeFirst().resume()
         }
+    }
+}
+
+extension SeriesStat {
+    /// Summary for showing the cover via `SeriesCover` (which also looks up missing covers).
+    var summary: SeriesSummary {
+        SeriesSummary(slug: slug, title: title,
+                      url: URL(string: "https://aniworld.to/anime/\(slug)") ?? URL(fileURLWithPath: "/"),
+                      coverURL: coverURL)
     }
 }

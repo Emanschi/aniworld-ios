@@ -6,10 +6,32 @@ final class SearchParserTests: XCTestCase {
         let series = SearchParser.parse(try Fixture.data("search_naruto.json"))
         XCTAssertFalse(series.isEmpty)
         for s in series {
-            XCTAssertTrue(s.url.absoluteString.hasPrefix("https://aniworld.to/anime/stream/"))
+            XCTAssertTrue(s.url.absoluteString.hasPrefix("https://aniworld.to/anime/"))
             XCTAssertFalse(s.url.absoluteString.contains("/staffel-"))
             XCTAssertFalse(s.url.absoluteString.contains("/episode-"))
         }
+    }
+
+    func testParsesNewSuggestAPIFormat() throws {
+        let json = """
+        {
+          "counts": {"shows": "2", "episodes": "1"},
+          "shows": [
+            {"name": "Naruto", "url": "/anime/naruto", "poster": "naruto-dlge0igr", "year": 2002},
+            {"name": "Naruto Shippuden", "url": "/anime/naruto-shippuden", "poster": "", "year": 2007}
+          ],
+          "episodes": [
+            {"name": "Ep 1", "url": "/anime/naruto/staffel-1/episode-1"}
+          ]
+        }
+        """
+        let series = SearchParser.parse(Data(json.utf8), query: "naruto")
+        XCTAssertEqual(series.map(\.slug), ["naruto", "naruto-shippuden"])
+        XCTAssertEqual(series[0].url.absoluteString, "https://aniworld.to/anime/naruto")
+        XCTAssertEqual(series[0].description, "2002")
+        XCTAssertEqual(series[0].coverURL?.absoluteString,
+                       "https://aniworld.to/media/images/channel/desktop/naruto-dlge0igr?format=jpg")
+        XCTAssertNil(series[1].coverURL)
     }
 
     func testStripsMarkupAndDedupes() throws {
@@ -65,6 +87,47 @@ final class SeriesParserTests: XCTestCase {
         XCTAssertEqual(nums, Array(Set(nums)).sorted())
     }
 
+    func testEpisodesUpcomingAreMarked() throws {
+        // Markup of the redesigned site for announced, unreleased episodes (/anime/demons-crest).
+        let html = """
+        <nav id="episode-nav">
+          <a href="/anime/demons-crest/staffel-1/episode-6" class=" alphabet-link nav-link   ">6</a>
+          <a href="/anime/demons-crest/staffel-1/episode-7" class=" alphabet-link nav-link   upcoming">7</a>
+        </nav>
+        <table><tbody>
+          <tr class="episode-row  " onclick="window.location='/anime/demons-crest/staffel-1/episode-6'">
+            <td class="episode-title-cell"><strong class="episode-title-ger">Sechs</strong></td>
+          </tr>
+          <tr class="episode-row upcoming " onclick="window.location='/anime/demons-crest/staffel-1/episode-7'">
+            <td class="episode-title-cell">
+              <strong class="d-block episode-title-ger" title=""></strong>
+              <span class="text-white-50 episode-title-eng" title="Episode 7"> Episode 7 </span>
+              <span class="badge badge-upcoming mt-1"> DEMNÄCHST </span>
+              <span class="badge badge-release mt-1"> Freitag, 11.12.2026 ~13:10&nbsp;Uhr </span>
+            </td>
+            <td class="episode-watch-cell"><span>— TBA —</span></td>
+          </tr>
+        </tbody></table>
+        """
+        let eps = SeriesParser.parseEpisodes(html, slug: "demons-crest", season: 1)
+        XCTAssertEqual(eps.map(\.number), [6, 7])
+        XCTAssertFalse(eps[0].isUpcoming)
+        XCTAssertNil(eps[0].releaseNote)
+        XCTAssertTrue(eps[1].isUpcoming)
+        XCTAssertEqual(eps[1].title, "Episode 7")
+        XCTAssertEqual(eps[1].releaseNote, "Freitag, 11.12.2026 ~13:10 Uhr")
+    }
+
+    func testEpisodeRefDecodesOldDataAsReleased() throws {
+        let json = #"{"seriesSlug":"x","season":1,"number":2,"title":"T","url":"https://aniworld.to/anime/x/staffel-1/episode-2"}"#
+        let ep = try JSONDecoder().decode(EpisodeRef.self, from: Data(json.utf8))
+        XCTAssertFalse(ep.isUpcoming)
+        XCTAssertNil(ep.releaseNote)
+        var upcoming = ep
+        upcoming.isUpcoming = true
+        XCTAssertEqual(ep, upcoming)
+    }
+
     func testEpisodesFilms() throws {
         let eps = SeriesParser.parseEpisodes(try Fixture.text("films_naruto.html"), slug: "naruto", season: 0)
         XCTAssertFalse(eps.isEmpty)
@@ -110,6 +173,59 @@ final class SeriesParserTests: XCTestCase {
     func testDetailWithoutTitleThrows() {
         XCTAssertThrowsError(try SeriesParser.parseDetail("<html></html>", slug: "x"))
     }
+
+    func testNewSiteSeriesAndFilmsAndLegacyURLNormalization() throws {
+        let html = """
+        <div class="backdrop-picture"><picture><img data-src="/media/images/backdrop/desktop/test-bd" src="data:image/gif;base64,R0lGOD"></picture></div>
+        <div class="series-hero">
+          <div class="series-hero__poster"><picture><img data-src="/media/images/channel/desktop/test-p?format=jpg" src="data:image/gif;base64,R0lGOD"></picture></div>
+          <h1 class="series-hero__title">Test Anime</h1>
+          <p class="series-hero__meta">
+            <a href="/jahr/2020">2020</a> – <a href="/jahr/2024">2024</a> · FSK 16
+          </p>
+          <div class="series-hero__genres">
+            <a href="/genre/action">Action</a>
+            <a href="/genre/fantasy" hidden>Fantasy</a>
+          </div>
+        </div>
+        <div class="series-details"><p class="series-desc"><span data-desc-body>Eine Beschreibung.</span></p></div>
+        <nav id="season-nav">
+          <a href="/anime/test-anime/staffel-0" data-season-pill="0">Filme</a>
+          <a href="/anime/test-anime/staffel-1" data-season-pill="1">1</a>
+        </nav>
+        <table><tbody>
+          <tr class="episode-row" onclick="window.location='/anime/test-anime/staffel-0/episode-1'">
+            <td><strong class="episode-title-ger"></strong><span class="episode-title-eng">Film Eins</span></td>
+          </tr>
+        </tbody></table>
+        """
+        let detail = try SeriesParser.parseDetail(html, slug: "test-anime")
+        XCTAssertEqual(detail.summary.title, "Test Anime")
+        XCTAssertEqual(detail.summary.url.absoluteString, "https://aniworld.to/anime/test-anime")
+        XCTAssertEqual(detail.description, "Eine Beschreibung.")
+        XCTAssertEqual(detail.coverURL?.absoluteString, "https://aniworld.to/media/images/channel/desktop/test-p?format=jpg")
+        XCTAssertEqual(detail.backdropURL?.absoluteString, "https://aniworld.to/media/images/backdrop/desktop/test-bd?format=jpg")
+        XCTAssertEqual(detail.startYear, 2020)
+        XCTAssertEqual(detail.endYear, 2024)
+        XCTAssertEqual(detail.ageRating, 16)
+        XCTAssertEqual(detail.genres, ["Action", "Fantasy"])
+        XCTAssertEqual(detail.seasons.map(\.number), [1, 0])
+
+        let films = SeriesParser.parseEpisodes(html, slug: "test-anime", season: 0)
+        XCTAssertEqual(films.count, 1)
+        XCTAssertEqual(films[0].url.absoluteString, "https://aniworld.to/anime/test-anime/staffel-0/episode-1")
+        XCTAssertEqual(films[0].title, "Film Eins")
+
+        let base = AniworldClient.defaultBaseURL
+        XCTAssertEqual(
+            Support.normalizeLegacyURL(URL(string: "https://aniworld.to/anime/stream/naruto/filme/film-2")!, baseURL: base).absoluteString,
+            "https://aniworld.to/anime/naruto/staffel-0/episode-2"
+        )
+        XCTAssertEqual(
+            Support.normalizeLegacyURL(URL(string: "https://aniworld.to/anime/stream/naruto/staffel-1/episode-3")!, baseURL: base).absoluteString,
+            "https://aniworld.to/anime/naruto/staffel-1/episode-3"
+        )
+    }
 }
 
 final class EpisodeParserTests: XCTestCase {
@@ -151,6 +267,33 @@ final class EpisodeParserTests: XCTestCase {
         XCTAssertNil(hosters[0].language)
         XCTAssertEqual(hosters[0].languageKey, 9)
     }
+
+    func testNewSiteEpisodeHostersAndLanguages() throws {
+        let html = """
+        <div id="episode-links" class="host-bar">
+          <div class="hb-langs">
+            <button class="hb-lang" data-track-key="de" title="Synchronisation Deutsch">Audio Deutsch</button>
+            <button class="hb-lang" data-track-key="ja+de" title="Audio Japanisch · Untertitel Deutsch">Untertitel Deutsch</button>
+            <button class="hb-lang" data-track-key="ja+en" title="Audio Japanisch · Untertitel Englisch">Untertitel Englisch</button>
+          </div>
+          <ul>
+            <li class="hb-host-li"><button class="hb-host-item" data-play-url="/r?t=abc" data-provider-name="VOE" data-language-label="Deutsch · Synchron" data-track-key="de" data-language-id="1">VOE</button></li>
+            <li class="hb-host-li"><button class="hb-host-item" data-play-url="/r?t=def" data-provider-name="Vidmoly" data-language-label="Deutsch · Untertitel" data-track-key="ja+de" data-language-id="3">Vidmoly</button></li>
+            <li class="hb-host-li"><button class="hb-host-item" data-play-url="/r?t=ghi" data-provider-name="VOE" data-language-label="Englisch · Untertitel" data-track-key="ja+en" data-language-id="2">VOE</button></li>
+          </ul>
+        </div>
+        """
+        let hosters = EpisodeParser.parseHosters(html)
+        XCTAssertEqual(hosters.count, 3)
+        XCTAssertEqual(hosters[0].name, "VOE")
+        XCTAssertEqual(hosters[0].language, .germanDub)
+        XCTAssertEqual(hosters[0].languageKey, 1)
+        XCTAssertEqual(hosters[0].redirectURL.absoluteString, "https://aniworld.to/r?t=abc")
+        XCTAssertEqual(hosters[1].name, "Vidmoly")
+        XCTAssertEqual(hosters[1].language, .germanSub)
+        XCTAssertEqual(hosters[2].language, .englishSub)
+        XCTAssertEqual(EpisodeParser.classifyLanguage("Deutsch · Untertitel"), .germanSub)
+    }
 }
 
 final class HomeParserTests: XCTestCase {
@@ -177,6 +320,51 @@ final class HomeParserTests: XCTestCase {
     func testGarbageYieldsEmpty() {
         XCTAssertEqual(HomeParser.parse("<html><body>hi</body></html>"), [])
         XCTAssertEqual(HomeParser.parse(""), [])
+    }
+
+    func testParsesV2Sections() {
+        let html = """
+        <div class="v2">
+          <section class="v2-section">
+            <h2 class="v2-head__title">Angesagt</h2>
+            <div class="tab-content">
+              <div class="tab-pane active" id="v2-rank-now">
+                <a href="/anime/overgeared" class="v2-poster">
+                  <img src="/media/images/channel/mobile/overgeared?format=jpg" alt="">
+                  <span class="v2-poster__title" title="Overgeared"><span class="visually-hidden">1. </span>Overgeared</span>
+                  <span class="v2-poster__sub">Fighting-Shounen</span>
+                </a>
+                <a href="/anime/overgeared/staffel-1/episode-1" class="v2-poster">
+                  <span class="v2-poster__title" title="Skip Episode">Skip Episode</span>
+                </a>
+              </div>
+              <div class="tab-pane" id="v2-rank-today">
+                <a href="/anime/ignored-tab" class="v2-poster"><span class="v2-poster__title" title="Ignored">Ignored</span></a>
+              </div>
+            </div>
+          </section>
+          <section class="v2-section">
+            <h2 class="v2-head__title">Entdecken</h2>
+            <div class="v2-listcard">
+              <h3 class="v2-listcard__title">Die Beliebtesten</h3>
+              <ol><li>
+                <a href="/anime/one-piece" class="v2-row">
+                  <img src="/media/images/channel/thumb/one-piece?format=jpg" alt="">
+                  <span class="v2-row__title">One Piece</span>
+                  <span class="v2-row__meta">Fighting-Shounen</span>
+                </a>
+              </li></ol>
+            </div>
+          </section>
+        </div>
+        """
+        let sections = HomeParser.parse(html)
+        XCTAssertEqual(sections.map(\.title), ["Angesagt", "Die Beliebtesten"])
+        XCTAssertEqual(sections[0].items.map(\.slug), ["overgeared"])
+        XCTAssertEqual(sections[0].items[0].title, "Overgeared")
+        XCTAssertEqual(sections[0].items[0].description, "Fighting-Shounen")
+        XCTAssertEqual(sections[1].items.map(\.slug), ["one-piece"])
+        XCTAssertEqual(sections[1].items[0].description, "Fighting-Shounen")
     }
 }
 
@@ -226,6 +414,36 @@ final class GenreParserTests: XCTestCase {
         XCTAssertEqual(GenreParser.parseGenres(""), [])
         XCTAssertEqual(GenreParser.parseGenrePage("<html></html>"), [])
         XCTAssertEqual(GenreParser.parseSeriesList("<html></html>"), [])
+    }
+
+    func testNewSiteGenrePageAndSeriesList() {
+        let genreHTML = """
+        <ul class="pager-list">
+          <li><a class="pager-btn" href="https://aniworld.to/genre/action?page=2">2</a></li>
+          <li><a class="pager-btn" href="https://aniworld.to/genre/action?page=37">37</a></li>
+        </ul>
+        <a href="/anime/solo-leveling" class="show-card">
+          <img src="/media/images/channel/desktop/solo-leveling?format=jpg" alt="Solo Leveling">
+        </a>
+        """
+        XCTAssertEqual(GenreParser.lastPage(genreHTML, slug: "action"), 37)
+        let items = GenreParser.parseGenrePage(genreHTML)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].slug, "solo-leveling")
+        XCTAssertEqual(items[0].title, "Solo Leveling")
+        XCTAssertEqual(items[0].url.absoluteString, "https://aniworld.to/anime/solo-leveling")
+        XCTAssertEqual(items[0].coverURL?.absoluteString,
+                       "https://aniworld.to/media/images/channel/desktop/solo-leveling?format=jpg")
+
+        let listHTML = """
+        <ul>
+          <li class="series-item"><a href="/anime/naruto">Naruto</a></li>
+          <li class="series-item"><a href="/anime/one-piece">One Piece</a></li>
+        </ul>
+        """
+        let list = GenreParser.parseSeriesList(listHTML)
+        XCTAssertEqual(list.map(\.slug), ["naruto", "one-piece"])
+        XCTAssertEqual(list.map(\.url.absoluteString), ["https://aniworld.to/anime/naruto", "https://aniworld.to/anime/one-piece"])
     }
 }
 
@@ -337,5 +555,68 @@ final class CalendarParserTests: XCTestCase {
     func testGarbageYieldsEmpty() {
         XCTAssertEqual(CalendarParser.parse(""), [])
         XCTAssertEqual(CalendarParser.parse("<section class=\"calendarList\"><h3>Montag</h3></section>"), [])
+        XCTAssertEqual(CalendarParser.parseJSON(Data("{}".utf8)), [])
+    }
+
+    func testParsesCalendarJSON() throws {
+        let json = """
+        {
+          "2026-12-02": [
+            {
+              "date": "2026-12-02",
+              "time": "17:10",
+              "title": "Sasaki and Peeps",
+              "language": "Deutsch · Untertitel",
+              "language_id": 3,
+              "track": {"key": "ja+de"},
+              "season": 2,
+              "episode": 8,
+              "url": "/anime/sasaki-and-peeps/staffel-2/episode-8",
+              "cover_url": "/media/images/channel/desktop/sasaki-and-peeps-rxtmftk5"
+            },
+            {
+              "date": "2026-12-02",
+              "time": "17:10",
+              "title": "Sasaki and Peeps",
+              "language": "Deutsch · Synchron",
+              "language_id": 1,
+              "track": {"key": "de"},
+              "season": 1,
+              "episode": 4,
+              "url": "/anime/sasaki-and-peeps/staffel-1/episode-4",
+              "cover_url": "/media/images/channel/desktop/sasaki-and-peeps-rxtmftk5"
+            }
+          ]
+        }
+        """
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        let days = CalendarParser.parseJSON(Data(json.utf8), calendar: cal)
+        XCTAssertEqual(days.count, 1)
+        XCTAssertEqual(days[0].title, "Mittwoch, 02.12.2026")
+        let entry = try XCTUnwrap(days[0].entries.first)
+        XCTAssertEqual(entry.series.slug, "sasaki-and-peeps")
+        XCTAssertEqual(entry.series.url.absoluteString, "https://aniworld.to/anime/sasaki-and-peeps")
+        XCTAssertEqual(entry.series.coverURL?.absoluteString,
+                       "https://aniworld.to/media/images/channel/desktop/sasaki-and-peeps-rxtmftk5?format=jpg")
+        XCTAssertEqual(entry.releases.map(\.language), [.germanDub, .germanSub])
+        XCTAssertEqual(entry.info, "S01E04 GerDub · S02E08 GerSub · 17:10")
+    }
+}
+final class LegacyCoverTests: XCTestCase {
+    func testOldDesignCoverIsDroppedWhenDecoding() throws {
+        let json = #"""
+        [{"slug":"one-piece","title":"One Piece","url":"https://aniworld.to/anime/stream/one-piece","description":"",
+          "coverURL":"https://aniworld.to/public/img/cover/one-piece-stream-cover.jpg"},
+         {"slug":"naruto","title":"Naruto","url":"https://aniworld.to/anime/naruto",
+          "coverURL":"https://aniworld.to/media/images/channel/desktop/naruto?format=jpg"}]
+        """#
+        let items = try JSONDecoder().decode([SeriesSummary].self, from: Data(json.utf8))
+        XCTAssertNil(items[0].coverURL)
+        XCTAssertEqual(items[1].coverURL?.path, "/media/images/channel/desktop/naruto")
+        XCTAssertEqual(items[1].description, "")
+        // Round trip keeps current covers.
+        let again = try JSONDecoder().decode([SeriesSummary].self, from: JSONEncoder().encode(items))
+        XCTAssertEqual(again, items)
     }
 }

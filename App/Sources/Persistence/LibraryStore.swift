@@ -176,6 +176,23 @@ final class LibraryStore {
         scheduleSave()
     }
 
+    /// Stores the current cover link of a series in its favorite and "Weiterschauen" entries.
+    /// Links saved before the aniworld.to redesign no longer load; the series page has the new one.
+    func refreshCover(_ series: SeriesSummary) {
+        guard let cover = series.coverURL else { return }
+        var changed = false
+        for i in favorites.indices where favorites[i].series.slug == series.slug && favorites[i].series.coverURL != cover {
+            favorites[i].series.coverURL = cover
+            changed = true
+        }
+        for i in history.indices where history[i].series.slug == series.slug && history[i].series.coverURL != cover {
+            history[i].series.coverURL = cover
+            changed = true
+        }
+        // Local only: every device fixes its own entries the next time the series is opened.
+        if changed { scheduleSave(notify: false) }
+    }
+
     // MARK: Progress & history
 
     func progress(for episode: EpisodeRef) -> EpisodeProgress? {

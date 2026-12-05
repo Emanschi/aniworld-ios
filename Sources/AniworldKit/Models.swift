@@ -43,6 +43,25 @@ public struct SeriesSummary: Identifiable, Hashable, Codable, Sendable {
         self.description = description
         self.coverURL = coverURL
     }
+
+    private enum CodingKeys: String, CodingKey { case slug, title, url, description, coverURL }
+
+    /// Drops cover links from the old site design while decoding (favorites, history, downloads and
+    /// sync data saved before the redesign); views then look up the current cover.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        slug = try c.decode(String.self, forKey: .slug)
+        title = try c.decode(String.self, forKey: .title)
+        url = try c.decode(URL.self, forKey: .url)
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        let cover = try c.decodeIfPresent(URL.self, forKey: .coverURL)
+        coverURL = Self.isLegacyCover(cover) ? nil : cover
+    }
+
+    /// Cover links of the old aniworld.to design (`/public/img/cover/...`) answer with 404 since the redesign.
+    public static func isLegacyCover(_ url: URL?) -> Bool {
+        url?.path.hasPrefix("/public/img/") == true
+    }
 }
 
 /// A season entry. `number == 0` is the films section.
@@ -192,6 +211,10 @@ public struct EpisodeRef: Identifiable, Hashable, Codable, Sendable {
     public var number: Int
     public var title: String
     public var url: URL
+    /// Announced but not released yet (`upcoming` on the site): shown as "Demnächst", not playable.
+    public var isUpcoming: Bool
+    /// Release text of an upcoming episode as the site shows it, e.g. "Freitag, 11.12.2026 ~13:10 Uhr".
+    public var releaseNote: String?
 
     public var id: String { "\(seriesSlug)-s\(season)e\(number)" }
 
@@ -200,12 +223,46 @@ public struct EpisodeRef: Identifiable, Hashable, Codable, Sendable {
         season == 0 ? "Film \(number)" : String(format: "S%02dE%02d", season, number)
     }
 
-    public init(seriesSlug: String, season: Int, number: Int, title: String = "", url: URL) {
+    public init(seriesSlug: String, season: Int, number: Int, title: String = "", url: URL,
+                isUpcoming: Bool = false, releaseNote: String? = nil) {
         self.seriesSlug = seriesSlug
         self.season = season
         self.number = number
         self.title = title
         self.url = url
+        self.isUpcoming = isUpcoming
+        self.releaseNote = releaseNote
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case seriesSlug, season, number, title, url, isUpcoming, releaseNote
+    }
+
+    /// Older stored data has no upcoming fields; they default to a released episode.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        seriesSlug = try c.decode(String.self, forKey: .seriesSlug)
+        season = try c.decode(Int.self, forKey: .season)
+        number = try c.decode(Int.self, forKey: .number)
+        title = try c.decode(String.self, forKey: .title)
+        url = try c.decode(URL.self, forKey: .url)
+        isUpcoming = try c.decodeIfPresent(Bool.self, forKey: .isUpcoming) ?? false
+        releaseNote = try c.decodeIfPresent(String.self, forKey: .releaseNote)
+    }
+
+    // Equality and hashing ignore the release state, so a stored episode still matches the same
+    // episode after it was released.
+    public static func == (lhs: EpisodeRef, rhs: EpisodeRef) -> Bool {
+        lhs.seriesSlug == rhs.seriesSlug && lhs.season == rhs.season && lhs.number == rhs.number
+            && lhs.title == rhs.title && lhs.url == rhs.url
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(seriesSlug)
+        hasher.combine(season)
+        hasher.combine(number)
+        hasher.combine(title)
+        hasher.combine(url)
     }
 }
 

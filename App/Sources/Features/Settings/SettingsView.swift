@@ -11,11 +11,13 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                AniworldAccountSection()
                 PrioritySection()
                 PlaybackSection()
                 MobileDataSection()
                 CastSettingsSection()
                 DownloadsSettingsSection()
+                DownloadFolderSection()
                 SyncSection()
                 NotificationsSection()
                 dataSection
@@ -61,6 +63,44 @@ struct SettingsView: View {
             Button("Statistik zurücksetzen", role: .destructive) { confirmResetStats = true }
             Button("Verlauf löschen", role: .destructive) { confirmClearHistory = true }
             Button("Alles zurücksetzen", role: .destructive) { confirmReset = true }
+        }
+    }
+}
+
+// MARK: AniWorld Account
+
+private struct AniworldAccountSection: View {
+    @Environment(AniworldAuthStore.self) private var auth
+    @State private var showLogin = false
+
+    var body: some View {
+        Section {
+            HStack {
+                Label(
+                    "Status",
+                    systemImage: auth.isSignedIn ? "person.crop.circle.badge.checkmark" : "person.crop.circle"
+                )
+                Spacer()
+                Text(auth.isSignedIn ? "Angemeldet" : "Nicht angemeldet")
+                    .font(.footnote)
+                    .foregroundStyle(auth.isSignedIn ? Theme.success : Theme.textSecondary)
+            }
+            if auth.isSignedIn {
+                Button("Abmelden", role: .destructive) {
+                    Task { await auth.signOut() }
+                }
+            } else {
+                Button("Bei aniworld.to anmelden") {
+                    showLogin = true
+                }
+                .sheet(isPresented: $showLogin) {
+                    AniworldLoginSheet()
+                }
+            }
+        } header: {
+            Text("AniWorld-Konto")
+        } footer: {
+            Text("Optional: Solange Streams und Downloads bei dir ohne Anmeldung funktionieren, brauchst du kein Konto. Verlangt aniworld.to eine Sicherheitsprüfung, lassen sich Streams und Downloads mit einem kostenlosen Konto direkt ohne Prüfung abrufen.")
         }
     }
 }
@@ -395,6 +435,11 @@ private struct InfoSection: View {
                 Text("Version")
                 Spacer()
                 Text(versionText).foregroundStyle(Theme.textSecondary)
+            }
+            if let url = URL(string: "https://github.com/Emanschi/aniworld-ios/issues") {
+                Link(destination: url) {
+                    Label("Fehler melden", systemImage: "ladybug")
+                }
             }
             NavigationLink {
                 LicensesView()

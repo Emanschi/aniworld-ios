@@ -30,6 +30,13 @@ extension HTTPFetching {
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
         return try await send(request)
     }
+
+    /// GET with a shorter timeout than the default, for hops to mirror hosts that sometimes never answer.
+    func get(_ url: URL, headers: [String: String] = [:], timeout: TimeInterval) async throws -> HTTPResponse {
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+        return try await send(request)
+    }
 }
 
 /// Spaces out requests per host so we do not hammer the site.
@@ -77,7 +84,8 @@ final class HTTPClient: HTTPFetching, @unchecked Sendable {
                 response = try await transport.send(request)
             } catch let error as URLError where error.code == .cancelled {
                 throw AniworldError.cancelled
-            } catch let error as URLError where attempt < Self.maxRetries && Self.isTransient(error) {
+            } catch let error as URLError where attempt < Self.maxRetries && Self.isTransient(error)
+                        && !Self.isQuickProbe(request, error) {
                 try await backoff(attempt: attempt, retryAfter: nil)
                 attempt += 1
                 continue
@@ -114,14 +122,24 @@ final class HTTPClient: HTTPFetching, @unchecked Sendable {
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
+    /// A request with a shortened timeout (mirror hop) that timed out is not retried: the host is down,
+    /// and retrying would only delay the fallback to the next hoster.
+    static func isQuickProbe(_ request: URLRequest, _ error: URLError) -> Bool {
+        error.code == .timedOut && request.timeoutInterval < URLSessionTransport.timeout
+    }
+
     private static func isTransient(_ error: URLError) -> Bool {
         [.timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed].contains(error.code)
     }
 
     static func looksLikeCloudflare(_ response: HTTPResponse) -> Bool {
+        let body = String(response.text.prefix(4000)).lowercased()
+        if response.url.path == "/r",
+           body.contains("'framebridge'") || body.contains("\"framebridge\"") {
+            return true
+        }
         guard response.status == 403 || response.status == 503 else { return false }
         guard (response.headers["server"] ?? "").lowercased().contains("cloudflare") else { return false }
-        let body = String(response.text.prefix(4000)).lowercased()
         return ["just a moment", "cf-chl", "challenge-platform", "cf-browser-verification"].contains { body.contains($0) }
     }
 }
@@ -147,7 +165,8 @@ final class URLSessionTransport: HTTPFetching, @unchecked Sendable {
         if request.value(forHTTPHeaderField: "Accept-Language") == nil {
             request.setValue("de-DE,de;q=0.9,en;q=0.6", forHTTPHeaderField: "Accept-Language")
         }
-        request.timeoutInterval = Self.timeout
+        // Never longer than the default; callers may ask for a shorter one.
+        request.timeoutInterval = min(request.timeoutInterval, Self.timeout)
         return request
     }
 

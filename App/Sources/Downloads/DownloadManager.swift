@@ -186,9 +186,20 @@ final class DownloadSessionDelegate: NSObject, AVAssetDownloadDelegate, URLSessi
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error, let id = task.taskDescription else { return }
         if (error as NSError).code == NSURLErrorCancelled { return }
-        let message = error.localizedDescription
+        let message = Self.describe(error)
         let m = manager
         Task { @MainActor in m?.failed(id: id, message: message) }
+    }
+
+    /// Error text plus domain/code (and the underlying error), so a failure on the device can be diagnosed
+    /// from the message shown in the download list.
+    static func describe(_ error: Error) -> String {
+        let ns = error as NSError
+        var text = "\(ns.localizedDescription) (\(ns.domain) \(ns.code)"
+        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? NSError {
+            text += ", \(underlying.domain) \(underlying.code)"
+        }
+        return text + ")"
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
@@ -225,7 +236,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @Observable
 final class DownloadManager {
     static let maxConcurrent = 2
-    static let maxHosterAttempts = 3
+    /// Failed transfers in total before a job gives up.
+    static let maxTransferAttempts = 4
+    /// Failed transfers of one hoster before it is skipped for this job.
+    static let maxFailuresPerHoster = 2
     private static let hlsSessionID = "com.aniworldios.app.downloads.hls"
     private static let fileSessionID = "com.aniworldios.app.downloads.file"
 
@@ -256,6 +270,29 @@ final class DownloadManager {
     /// progress and are resumed when Wi-Fi returns (or the setting is switched off).
     private(set) var suspendedForWiFi: Set<String> = []
 
+    // MARK: Download folder state
+
+    /// Whether the user-picked download folder is usable right now.
+    private(set) var folderState: DownloadFolderState = .notChosen
+    /// Name of the picked folder (for display).
+    private(set) var folderName: String?
+    /// Last problem / hint about the folder (German, shown in settings and the downloads screen).
+    private(set) var folderMessage: String?
+    private(set) var isScanningFolder = false
+    private(set) var isMovingToFolder = false
+    /// Drives the one-time "choose a download folder" sheet (non-blocking, skippable).
+    private(set) var showFolderPrompt = false
+
+    /// `<picked>/AniWorld Downloads`; security-scoped access to `pickedFolder` stays open while this is set,
+    /// so playback (AVPlayer) and writes can use URLs below it at any time.
+    @ObservationIgnored private var folderRoot: URL?
+    @ObservationIgnored private var pickedFolder: URL?
+    @ObservationIgnored private var holdsFolderAccess = false
+    @ObservationIgnored private var relocating: Set<String> = []
+    /// Bumped whenever downloads moved into the folder; a scan that started earlier must not prune.
+    @ObservationIgnored private var folderChangeCounter = 0
+    private static let folderPromptDismissedKey = "downloads.folderPromptDismissed"
+
     init(service: AniworldService, settings: SettingsStore, library: LibraryStore? = nil,
          stats: WatchStatsStore? = nil, network: NetworkStatus? = nil) {
         self.service = service
@@ -265,6 +302,9 @@ final class DownloadManager {
         self.network = network
         loadIndex()
         sessionDelegate.manager = self
+        showFolderPrompt = !DownloadFolderBookmark.isStored
+            && !UserDefaults.standard.bool(forKey: Self.folderPromptDismissedKey)
+        activateStoredFolder()
 
         // Cellular access is decided per request / asset (see `begin`), so toggling the setting
         // takes effect immediately; the sessions themselves always allow it.
@@ -294,6 +334,9 @@ final class DownloadManager {
         }
 
         Task { await self.restoreTasks() }
+        // Pick up downloads that are already in the folder (e.g. after a reinstall).
+        rescanFolder()
+        saveMissingOfflineCovers()
     }
 
     // MARK: Queries
@@ -328,9 +371,19 @@ final class DownloadManager {
         }
     }
 
+    /// Where the media of `record` lives. Nil for folder downloads while the folder is not accessible.
+    /// Folder access stays open for the whole app run, so the returned URL is readable by AVPlayer.
+    private func fileURL(for record: DownloadRecord) -> URL? {
+        if record.inFolder == true {
+            guard let root = folderRoot else { return nil }
+            return root.appendingPathComponent(record.relativePath)
+        }
+        return DownloadPaths.absoluteURL(record.relativePath)
+    }
+
     func localURL(for episode: EpisodeRef) -> URL? {
-        guard let record = records.first(where: { $0.id == episode.id }) else { return nil }
-        let url = DownloadPaths.absoluteURL(record.relativePath)
+        guard let record = records.first(where: { $0.id == episode.id }),
+              let url = fileURL(for: record) else { return nil }
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
@@ -364,6 +417,7 @@ final class DownloadManager {
         }
         saveIndex()
         pump()
+        if index > 0 { saveOfflineCover(series) }
     }
 
     func retry(_ id: String) {
@@ -372,6 +426,8 @@ final class DownloadManager {
         job.progress = 0
         job.triedHosters = []
         job.errorMessage = nil
+        job.hosterErrors = nil
+        job.transferFailures = nil
         jobs[id] = job
         saveIndex()
         pump()
@@ -385,19 +441,50 @@ final class DownloadManager {
         compressTasks[id] = nil
         wifiOnlyTasks.remove(id)
         suspendedForWiFi.remove(id)
+        let slug = jobs[id]?.series.slug
         jobs[id] = nil
         cancelSessionTasks(id: id)
         saveIndex()
         pump()
+        if let slug { removeOfflineCoverIfUnused(slug) }
     }
 
     /// Deletes a finished download from disk.
     func delete(_ id: String) {
         if jobs[id] != nil { cancel(id) }
         guard let record = records.first(where: { $0.id == id }) else { return }
-        try? FileManager.default.removeItem(at: DownloadPaths.absoluteURL(record.relativePath))
+        if record.inFolder == true {
+            if let root = folderRoot { DownloadFolderIO.removeFiles(of: record, root: root) }
+            folderChangeCounter += 1
+        } else {
+            try? FileManager.default.removeItem(at: DownloadPaths.absoluteURL(record.relativePath))
+        }
         records.removeAll { $0.id == id }
         saveIndex()
+        removeOfflineCoverIfUnused(record.series.slug)
+    }
+
+    // MARK: Offline covers
+
+    /// Saves the series cover next to the downloads so it shows without a connection.
+    private func saveOfflineCover(_ series: SeriesSummary) {
+        let service = self.service
+        Task.detached(priority: .utility) {
+            await OfflineCoverStore.shared.save(series, service: service)
+        }
+    }
+
+    /// Saves missing covers for all series with downloads (e.g. downloaded before covers were kept).
+    private func saveMissingOfflineCovers() {
+        var seen = Set<String>()
+        let series = records.map(\.series) + jobs.values.map(\.series)
+        for item in series where seen.insert(item.slug).inserted {
+            if OfflineCoverStore.shared.fileURL(for: item.slug) == nil { saveOfflineCover(item) }
+        }
+    }
+
+    private func removeOfflineCoverIfUnused(_ slug: String) {
+        if !hasDownloads(seriesSlug: slug) { OfflineCoverStore.shared.remove(slug: slug) }
     }
 
     func deleteAll(seriesSlug: String) {
@@ -559,8 +646,22 @@ final class DownloadManager {
         } catch {
             if Task.isCancelled || error is CancellationError { return }
             if let a = error as? AniworldError, a == .cancelled { return }
+            // After transfer errors the resolver only reports "no stream" because the failed hosters are
+            // excluded; show the real transfer errors instead.
+            if let a = error as? AniworldError, a == .noPlayableStream,
+               let summary = jobs[id].flatMap(Self.transferErrorSummary) {
+                markFailed(id: id, message: summary)
+                return
+            }
             markFailed(id: id, message: Self.message(for: error))
         }
+    }
+
+    /// "Download fehlgeschlagen – Vidmoly: <error>" from the recorded transfer errors, nil if there are none.
+    private static func transferErrorSummary(_ job: DownloadJob) -> String? {
+        guard let errors = job.hosterErrors, !errors.isEmpty else { return nil }
+        let parts = errors.keys.sorted().map { "\($0): \(errors[$0] ?? "")" }
+        return "Download fehlgeschlagen – " + parts.joined(separator: " · ")
     }
 
     private func begin(stream: ResolvedStream, language: StreamLanguage?, id: String) {
@@ -695,18 +796,238 @@ final class DownloadManager {
             hoster: job.currentHoster ?? "", relativePath: DownloadPaths.relativePath(for: location),
             kind: kind, sizeBytes: 0, createdAt: Date(), isCompressed: compressionLabel != nil,
             compressionLabel: compressionLabel)
+        guard let root = folderRoot else {
+            publish(record, kind: kind, sizeKnown: false)
+            return
+        }
+        // A download folder is chosen: move the file there and write its manifest before the episode shows
+        // up as downloaded (the job stays visible meanwhile).
+        Task { [weak self] in
+            let stored: DownloadRecord? = await Task.detached(priority: .utility) { () -> DownloadRecord? in
+                var sized = record
+                sized.sizeBytes = DownloadPaths.diskSize(of: location)
+                return DownloadFolderIO.store(record: sized, source: location, root: root)
+            }.value
+            guard let self else { return }
+            guard self.jobs[id] != nil else {
+                // Cancelled by the user meanwhile: drop the data.
+                if let stored {
+                    DownloadFolderIO.removeFiles(of: stored, root: root)
+                } else {
+                    try? FileManager.default.removeItem(at: location)
+                }
+                return
+            }
+            if let stored {
+                self.folderChangeCounter += 1
+                self.publish(stored, kind: kind, sizeKnown: true)
+            } else {
+                self.folderMessage = "Ein Download konnte nicht im Download-Ordner gespeichert werden und liegt vorerst in der App. Du kannst ihn in den Einstellungen verschieben."
+                self.publish(record, kind: kind, sizeKnown: false)
+            }
+        }
+    }
+
+    /// Makes a finished download visible in the list.
+    private func publish(_ record: DownloadRecord, kind: DownloadKind, sizeKnown: Bool) {
+        let id = record.id
         records.removeAll { $0.id == id }
         records.append(record)
         jobs[id] = nil
         saveIndex()
         pump()
 
+        if sizeKnown {
+            // File downloads are counted while they run; an HLS package only reports its final size.
+            if kind == .hls { noteDownloadBytes(record.sizeBytes) }
+            return
+        }
+        guard let location = fileURL(for: record) else { return }
         Task { [weak self] in
             let size = await Task.detached(priority: .utility) { DownloadPaths.diskSize(of: location) }.value
             self?.setSize(size, id: id)
-            // File downloads are counted while they run; an HLS package only reports its final size.
             if kind == .hls { self?.noteDownloadBytes(size) }
         }
+    }
+
+    // MARK: Download folder
+
+    /// Number of downloads still stored inside the app container.
+    var containerRecordCount: Int {
+        records.filter { $0.inFolder != true }.count
+    }
+
+    /// Resolves the stored bookmark, starts security-scoped access and keeps it open.
+    private func activateStoredFolder() {
+        deactivateFolder()
+        guard DownloadFolderBookmark.isStored else {
+            folderState = .notChosen
+            return
+        }
+        guard let picked = DownloadFolderBookmark.resolve() else {
+            folderState = .unavailable
+            folderMessage = "Der gewählte Download-Ordner ist nicht mehr verfügbar. Bitte wähle ihn erneut."
+            return
+        }
+        let started = picked.startAccessingSecurityScopedResource()
+        do {
+            let root = try DownloadFolderIO.rootDirectory(for: picked)
+            pickedFolder = picked
+            holdsFolderAccess = started
+            folderRoot = root
+            folderName = picked.lastPathComponent
+            folderState = .ready
+            folderMessage = nil
+        } catch {
+            if started { picked.stopAccessingSecurityScopedResource() }
+            folderState = .unavailable
+            folderMessage = (error as? LocalizedError)?.errorDescription
+                ?? "Der Download-Ordner ist nicht erreichbar. Bitte wähle ihn erneut."
+        }
+    }
+
+    private func deactivateFolder() {
+        if holdsFolderAccess, let pickedFolder {
+            pickedFolder.stopAccessingSecurityScopedResource()
+        }
+        holdsFolderAccess = false
+        pickedFolder = nil
+        folderRoot = nil
+        folderName = nil
+    }
+
+    /// Called with the folder from the document picker. Returns a German error message, or nil on success.
+    @discardableResult
+    func setFolder(_ picked: URL) -> String? {
+        let started = picked.startAccessingSecurityScopedResource()
+        defer { if started { picked.stopAccessingSecurityScopedResource() } }
+        if DownloadFolderIO.isCloudLocation(picked) {
+            return DownloadFolderError.iCloud.errorDescription
+        }
+        do {
+            _ = try DownloadFolderIO.rootDirectory(for: picked)
+        } catch {
+            return (error as? LocalizedError)?.errorDescription ?? "Der Ordner kann nicht verwendet werden."
+        }
+        do {
+            try DownloadFolderBookmark.save(picked)
+        } catch {
+            return "Der Ordner konnte nicht gemerkt werden. Bitte versuche es erneut."
+        }
+        // Entries of a previous folder are dropped; they are listed again if that folder is picked again.
+        records.removeAll { $0.inFolder == true }
+        activateStoredFolder()
+        guard folderState == .ready else {
+            saveIndex()
+            return folderMessage ?? "Der Ordner kann nicht verwendet werden."
+        }
+        saveIndex()
+        dismissFolderPrompt()
+        rescanFolder()
+        return nil
+    }
+
+    /// Stops using the folder. Its files stay untouched; the downloads disappear from the list until a folder
+    /// is chosen again.
+    func removeFolder() {
+        DownloadFolderBookmark.clear()
+        deactivateFolder()
+        records.removeAll { $0.inFolder == true }
+        folderState = .notChosen
+        folderMessage = nil
+        saveIndex()
+    }
+
+    func dismissFolderPrompt() {
+        showFolderPrompt = false
+        UserDefaults.standard.set(true, forKey: Self.folderPromptDismissedKey)
+    }
+
+    /// Reads the folder and merges all downloads found there into the list.
+    func rescanFolder() {
+        guard let root = folderRoot, !isScanningFolder else { return }
+        isScanningFolder = true
+        let counterAtStart = folderChangeCounter
+        Task { [weak self] in
+            let found: [DownloadRecord] = await Task.detached(priority: .utility) {
+                DownloadFolderIO.scan(root: root)
+            }.value
+            guard let self else { return }
+            self.mergeScanned(found, canPrune: counterAtStart == self.folderChangeCounter)
+            self.isScanningFolder = false
+        }
+    }
+
+    private func mergeScanned(_ found: [DownloadRecord], canPrune: Bool) {
+        var changed = false
+        let foundIDs = Set(found.map { $0.id })
+        for item in found {
+            if jobs[item.id] != nil { continue }
+            if let index = records.firstIndex(where: { $0.id == item.id }) {
+                if records[index].inFolder == true { continue }
+                // A copy in the app container wins as long as its file exists.
+                let local = DownloadPaths.absoluteURL(records[index].relativePath)
+                if !FileManager.default.fileExists(atPath: local.path) {
+                    records[index] = item
+                    changed = true
+                }
+            } else {
+                records.append(item)
+                changed = true
+            }
+        }
+        if canPrune && relocating.isEmpty {
+            // Files that were deleted in the Files app disappear from the list.
+            let before = records.count
+            records.removeAll { $0.inFolder == true && !foundIDs.contains($0.id) }
+            if records.count != before { changed = true }
+        }
+        if changed {
+            saveIndex()
+            saveMissingOfflineCovers()
+        }
+    }
+
+    /// Moves all downloads from the app container into the folder (in the background, one after another).
+    func moveExistingToFolder() {
+        guard folderRoot != nil, !isMovingToFolder else { return }
+        let ids = records.filter { $0.inFolder != true }.map { $0.id }
+        guard !ids.isEmpty else { return }
+        isMovingToFolder = true
+        Task { [weak self] in
+            guard let self else { return }
+            var failures = 0
+            for id in ids {
+                let ok = await self.relocate(id: id)
+                if !ok { failures += 1 }
+            }
+            self.isMovingToFolder = false
+            self.folderMessage = failures == 0
+                ? nil
+                : "\(failures) Download(s) konnten nicht in den Ordner verschoben werden."
+        }
+    }
+
+    private func relocate(id: String) async -> Bool {
+        guard let root = folderRoot, !relocating.contains(id),
+              let record = records.first(where: { $0.id == id }), record.inFolder != true else { return false }
+        let source = DownloadPaths.absoluteURL(record.relativePath)
+        guard FileManager.default.fileExists(atPath: source.path) else { return false }
+        relocating.insert(id)
+        defer { relocating.remove(id) }
+        let moved: DownloadRecord? = await Task.detached(priority: .utility) { () -> DownloadRecord? in
+            DownloadFolderIO.store(record: record, source: source, root: root)
+        }.value
+        guard let moved else { return false }
+        guard let index = records.firstIndex(where: { $0.id == id }) else {
+            // Deleted while moving.
+            DownloadFolderIO.removeFiles(of: moved, root: root)
+            return false
+        }
+        records[index] = moved
+        folderChangeCounter += 1
+        saveIndex()
+        return true
     }
 
     /// Re-encodes `source` in place. Returns a short label ("HEVC", "720p") when the file was replaced by a
@@ -777,16 +1098,26 @@ final class DownloadManager {
         resolveTasks[id] = nil
         wifiOnlyTasks.remove(id)
         suspendedForWiFi.remove(id)
-        if let hoster = job.currentHoster, !job.triedHosters.contains(hoster) {
-            job.triedHosters.append(hoster)
+        var failures = job.transferFailures ?? [:]
+        if let hoster = job.currentHoster {
+            var errors = job.hosterErrors ?? [:]
+            errors[hoster] = message
+            job.hosterErrors = errors
+            failures[hoster, default: 0] += 1
+            // Often only one hoster works at all, so it gets a second try before it is skipped.
+            if failures[hoster, default: 0] >= Self.maxFailuresPerHoster, !job.triedHosters.contains(hoster) {
+                job.triedHosters.append(hoster)
+            }
         }
+        job.transferFailures = failures
         job.currentHoster = nil
         job.progress = 0
-        job.errorMessage = message
-        if job.triedHosters.count < Self.maxHosterAttempts {
+        if failures.values.reduce(0, +) < Self.maxTransferAttempts {
             job.status = .queued
+            job.errorMessage = message
         } else {
             job.status = .failed
+            job.errorMessage = Self.transferErrorSummary(job) ?? message
         }
         jobs[id] = job
         saveIndex()
@@ -846,9 +1177,10 @@ final class DownloadManager {
         decoder.dateDecodingStrategy = .iso8601
         guard let data = try? Data(contentsOf: DownloadPaths.indexURL),
               let index = try? decoder.decode(DownloadIndex.self, from: data) else { return }
-        // Drop entries whose files were purged.
+        // Drop container entries whose files were purged. Folder entries are verified by the folder scan.
         records = index.records.filter {
-            FileManager.default.fileExists(atPath: DownloadPaths.absoluteURL($0.relativePath).path)
+            $0.inFolder == true
+                || FileManager.default.fileExists(atPath: DownloadPaths.absoluteURL($0.relativePath).path)
         }
         var loaded: [String: DownloadJob] = [:]
         for job in index.jobs where !records.contains(where: { $0.id == job.id }) {

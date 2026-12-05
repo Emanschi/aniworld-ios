@@ -81,9 +81,12 @@ final class PlaybackCoordinator {
             current = fetched
         }
         let sorted = current.sorted { $0.number < $1.number }
-        if let next = sorted.first(where: { $0.number > after.number }) {
+        // Announced ("Demnächst") episodes cannot be played yet: never autoplay into them.
+        if let next = sorted.first(where: { $0.number > after.number && !$0.isUpcoming }) {
             return (next, sorted)
         }
+        // The rest of this season is not released yet, so later seasons are not next either.
+        if sorted.contains(where: { $0.number > after.number && $0.isUpcoming }) { return nil }
         // Films have no "next season".
         if after.season == 0 { return nil }
 
@@ -93,7 +96,7 @@ final class PlaybackCoordinator {
             if Task.isCancelled { return nil }
             guard let eps = try? await service.episodes(slug: series.slug, season: number) else { continue }
             let ordered = eps.sorted { $0.number < $1.number }
-            if let first = ordered.first { return (first, ordered) }
+            if let first = ordered.first(where: { !$0.isUpcoming }) { return (first, ordered) }
         }
         return nil
     }

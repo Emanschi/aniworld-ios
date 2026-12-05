@@ -52,14 +52,17 @@ struct PlayerErrorView: View {
     let vm: PlayerViewModel
     let message: String
 
+    @Environment(AniworldAuthStore.self) private var auth
+    @State private var showLogin = false
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.88).ignoresSafeArea()
             VStack(spacing: 14) {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: vm.isVerificationRequired ? "shield.lefthalf.filled" : "exclamationmark.triangle.fill")
                     .font(.system(size: 34))
-                    .foregroundStyle(Theme.accentPink)
-                Text("Wiedergabe nicht möglich")
+                    .foregroundStyle(vm.isVerificationRequired ? Theme.accent : Theme.accentPink)
+                Text(vm.isVerificationRequired ? "Sicherheitsprüfung erforderlich" : "Wiedergabe nicht möglich")
                     .font(AppFont.sectionTitle)
                 Text(message)
                     .font(.system(.subheadline, design: .rounded))
@@ -67,10 +70,22 @@ struct PlayerErrorView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(5)
                 VStack(spacing: 10) {
-                    Button { vm.retry() } label: {
-                        Text("Erneut versuchen").frame(maxWidth: .infinity)
+                    if vm.isVerificationRequired {
+                        Button { vm.openVerification() } label: {
+                            Label("Jetzt verifizieren", systemImage: "checkmark.shield")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(AccentButtonStyle())
+                        if !auth.isSignedIn {
+                            secondaryButton("Mit AniWorld-Konto anmelden") { showLogin = true }
+                        }
+                        secondaryButton("Erneut versuchen") { vm.retry() }
+                    } else {
+                        Button { vm.retry() } label: {
+                            Text("Erneut versuchen").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(AccentButtonStyle())
                     }
-                    .buttonStyle(AccentButtonStyle())
                     secondaryButton("Anderen Hoster versuchen") { vm.tryOtherHoster() }
                     secondaryButton("Schließen") { vm.close() }
                 }
@@ -88,6 +103,11 @@ struct PlayerErrorView: View {
                     .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
             )
             .padding(20)
+        }
+        .sheet(isPresented: $showLogin) {
+            AniworldLoginSheet {
+                vm.retry()
+            }
         }
     }
 
@@ -112,9 +132,8 @@ struct PlayerCountdownCard: View {
     @State private var total: Int = 0
 
     private var nextEpisode: EpisodeRef? {
-        guard let index = vm.seasonEpisodes.firstIndex(where: { $0.id == vm.episode.id }),
-              index + 1 < vm.seasonEpisodes.count else { return nil }
-        return vm.seasonEpisodes[index + 1]
+        guard let index = vm.seasonEpisodes.firstIndex(where: { $0.id == vm.episode.id }) else { return nil }
+        return vm.seasonEpisodes[(index + 1)...].first { !$0.isUpcoming }
     }
 
     private var fraction: Double {

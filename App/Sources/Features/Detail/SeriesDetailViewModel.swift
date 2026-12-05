@@ -10,6 +10,8 @@ final class SeriesDetailViewModel {
     var selectedSeason: Int?
     var episodesBySeason: [Int: [EpisodeRef]] = [:]
     var episodesPhase: LoadPhase = .loading
+    /// True while the page shows only the downloaded episodes because aniworld.to is not reachable.
+    private(set) var isOffline = false
 
     private var hasLoadedDetail = false
 
@@ -41,13 +43,23 @@ final class SeriesDetailViewModel {
         return summary
     }
 
-    func load(series: SeriesSummary, preferredSeason: Int?, service: AniworldService) async {
+    /// - Parameter downloaded: downloaded episodes of this series; shown instead of an error when
+    ///   the page cannot be loaded (no connection), so downloads stay playable from the series page.
+    func load(series: SeriesSummary, preferredSeason: Int?, service: AniworldService,
+              downloaded: [EpisodeRef] = []) async {
         if hasLoadedDetail { return }
-        detailPhase = .loading
-        episodesPhase = .loading
+        if !isOffline {
+            detailPhase = .loading
+            episodesPhase = .loading
+        }
         do {
             let loaded = try await service.seriesDetail(slug: series.slug)
             if Task.isCancelled { return }
+            if isOffline {
+                // Back online: drop the offline lists so all episodes load again.
+                isOffline = false
+                episodesBySeason = [:]
+            }
             detail = loaded
             detailPhase = .loaded
             hasLoadedDetail = true
@@ -65,8 +77,43 @@ final class SeriesDetailViewModel {
             }
         } catch {
             if Task.isCancelled { return }
-            detailPhase = .failed(error)
+            if !downloaded.isEmpty {
+                showOffline(series: series, downloaded: downloaded, preferredSeason: preferredSeason)
+            } else if !isOffline {
+                detailPhase = .failed(error)
+            }
         }
+    }
+
+    /// Builds seasons and episode lists from the downloads alone.
+    private func showOffline(series: SeriesSummary, downloaded: [EpisodeRef], preferredSeason: Int?) {
+        var bySeason: [Int: [EpisodeRef]] = [:]
+        for episode in downloaded {
+            guard !(bySeason[episode.season]?.contains(where: { $0.id == episode.id }) ?? false) else { continue }
+            bySeason[episode.season, default: []].append(episode)
+        }
+        for key in bySeason.keys {
+            bySeason[key]?.sort { $0.number < $1.number }
+        }
+        // Regular seasons first, films (0) last – like the online page.
+        let numbers = bySeason.keys.sorted { a, b in
+            if a == 0 { return false }
+            if b == 0 { return true }
+            return a < b
+        }
+        detail = SeriesDetail(summary: series, description: series.description, coverURL: series.coverURL,
+                              seasons: numbers.map { SeasonRef(number: $0) })
+        episodesBySeason = bySeason
+        isOffline = true
+        if let preferredSeason, numbers.contains(preferredSeason) {
+            selectedSeason = preferredSeason
+        } else if let current = selectedSeason, numbers.contains(current) {
+            selectedSeason = current
+        } else {
+            selectedSeason = numbers.first
+        }
+        detailPhase = .loaded
+        episodesPhase = .loaded
     }
 
     /// Episodes of all regular seasons (films excluded), loading seasons that weren't opened yet.
@@ -98,11 +145,12 @@ final class SeriesDetailViewModel {
         }
     }
 
-    func reload(series: SeriesSummary, preferredSeason: Int?, service: AniworldService) async {
+    func reload(series: SeriesSummary, preferredSeason: Int?, service: AniworldService,
+                downloaded: [EpisodeRef] = []) async {
         if hasLoadedDetail, let selectedSeason {
             await selectSeason(selectedSeason, slug: series.slug, service: service)
         } else {
-            await load(series: series, preferredSeason: preferredSeason, service: service)
+            await load(series: series, preferredSeason: preferredSeason, service: service, downloaded: downloaded)
         }
     }
 }
