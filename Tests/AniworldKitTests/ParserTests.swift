@@ -332,6 +332,7 @@ final class HomeParserTests: XCTestCase {
                 <a href="/anime/overgeared" class="v2-poster">
                   <img src="/media/images/channel/mobile/overgeared?format=jpg" alt="">
                   <span class="v2-poster__title" title="Overgeared"><span class="visually-hidden">1. </span>Overgeared</span>
+                  <span class="v2-poster__sub">Fighting-Shounen</span>
                 </a>
                 <a href="/anime/overgeared/staffel-1/episode-1" class="v2-poster">
                   <span class="v2-poster__title" title="Skip Episode">Skip Episode</span>
@@ -361,6 +362,7 @@ final class HomeParserTests: XCTestCase {
         XCTAssertEqual(sections.map(\.title), ["Angesagt", "Die Beliebtesten"])
         XCTAssertEqual(sections[0].items.map(\.slug), ["overgeared"])
         XCTAssertEqual(sections[0].items[0].title, "Overgeared")
+        XCTAssertEqual(sections[0].items[0].description, "Fighting-Shounen")
         XCTAssertEqual(sections[1].items.map(\.slug), ["one-piece"])
         XCTAssertEqual(sections[1].items[0].description, "Fighting-Shounen")
     }
@@ -599,5 +601,22 @@ final class CalendarParserTests: XCTestCase {
                        "https://aniworld.to/media/images/channel/desktop/sasaki-and-peeps-rxtmftk5?format=jpg")
         XCTAssertEqual(entry.releases.map(\.language), [.germanDub, .germanSub])
         XCTAssertEqual(entry.info, "S01E04 GerDub · S02E08 GerSub · 17:10")
+    }
+}
+final class LegacyCoverTests: XCTestCase {
+    func testOldDesignCoverIsDroppedWhenDecoding() throws {
+        let json = #"""
+        [{"slug":"one-piece","title":"One Piece","url":"https://aniworld.to/anime/stream/one-piece","description":"",
+          "coverURL":"https://aniworld.to/public/img/cover/one-piece-stream-cover.jpg"},
+         {"slug":"naruto","title":"Naruto","url":"https://aniworld.to/anime/naruto",
+          "coverURL":"https://aniworld.to/media/images/channel/desktop/naruto?format=jpg"}]
+        """#
+        let items = try JSONDecoder().decode([SeriesSummary].self, from: Data(json.utf8))
+        XCTAssertNil(items[0].coverURL)
+        XCTAssertEqual(items[1].coverURL?.path, "/media/images/channel/desktop/naruto")
+        XCTAssertEqual(items[1].description, "")
+        // Round trip keeps current covers.
+        let again = try JSONDecoder().decode([SeriesSummary].self, from: JSONEncoder().encode(items))
+        XCTAssertEqual(again, items)
     }
 }

@@ -38,7 +38,7 @@ enum HomeParser {
             }
             guard let anchors = try? container.select("a.v2-poster[href]") else { continue }
             let items = parseAnchors(anchors.array(), titleSel: ".v2-poster__title",
-                                     metaSel: ".v2-poster__meta", baseURL: baseURL)
+                                     metaSel: ".v2-poster__sub, .v2-poster__meta", baseURL: baseURL)
             if !items.isEmpty { out.append(HomeSection(title: title, items: items)) }
         }
         return out
