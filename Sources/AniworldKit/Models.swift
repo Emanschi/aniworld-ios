@@ -192,6 +192,10 @@ public struct EpisodeRef: Identifiable, Hashable, Codable, Sendable {
     public var number: Int
     public var title: String
     public var url: URL
+    /// Announced but not released yet (`upcoming` on the site): shown as "Demnächst", not playable.
+    public var isUpcoming: Bool
+    /// Release text of an upcoming episode as the site shows it, e.g. "Freitag, 11.12.2026 ~13:10 Uhr".
+    public var releaseNote: String?
 
     public var id: String { "\(seriesSlug)-s\(season)e\(number)" }
 
@@ -200,12 +204,46 @@ public struct EpisodeRef: Identifiable, Hashable, Codable, Sendable {
         season == 0 ? "Film \(number)" : String(format: "S%02dE%02d", season, number)
     }
 
-    public init(seriesSlug: String, season: Int, number: Int, title: String = "", url: URL) {
+    public init(seriesSlug: String, season: Int, number: Int, title: String = "", url: URL,
+                isUpcoming: Bool = false, releaseNote: String? = nil) {
         self.seriesSlug = seriesSlug
         self.season = season
         self.number = number
         self.title = title
         self.url = url
+        self.isUpcoming = isUpcoming
+        self.releaseNote = releaseNote
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case seriesSlug, season, number, title, url, isUpcoming, releaseNote
+    }
+
+    /// Older stored data has no upcoming fields; they default to a released episode.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        seriesSlug = try c.decode(String.self, forKey: .seriesSlug)
+        season = try c.decode(Int.self, forKey: .season)
+        number = try c.decode(Int.self, forKey: .number)
+        title = try c.decode(String.self, forKey: .title)
+        url = try c.decode(URL.self, forKey: .url)
+        isUpcoming = try c.decodeIfPresent(Bool.self, forKey: .isUpcoming) ?? false
+        releaseNote = try c.decodeIfPresent(String.self, forKey: .releaseNote)
+    }
+
+    // Equality and hashing ignore the release state, so a stored episode still matches the same
+    // episode after it was released.
+    public static func == (lhs: EpisodeRef, rhs: EpisodeRef) -> Bool {
+        lhs.seriesSlug == rhs.seriesSlug && lhs.season == rhs.season && lhs.number == rhs.number
+            && lhs.title == rhs.title && lhs.url == rhs.url
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(seriesSlug)
+        hasher.combine(season)
+        hasher.combine(number)
+        hasher.combine(title)
+        hasher.combine(url)
     }
 }
 

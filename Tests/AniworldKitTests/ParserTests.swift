@@ -87,6 +87,47 @@ final class SeriesParserTests: XCTestCase {
         XCTAssertEqual(nums, Array(Set(nums)).sorted())
     }
 
+    func testEpisodesUpcomingAreMarked() throws {
+        // Markup of the redesigned site for announced, unreleased episodes (/anime/demons-crest).
+        let html = """
+        <nav id="episode-nav">
+          <a href="/anime/demons-crest/staffel-1/episode-6" class=" alphabet-link nav-link   ">6</a>
+          <a href="/anime/demons-crest/staffel-1/episode-7" class=" alphabet-link nav-link   upcoming">7</a>
+        </nav>
+        <table><tbody>
+          <tr class="episode-row  " onclick="window.location='/anime/demons-crest/staffel-1/episode-6'">
+            <td class="episode-title-cell"><strong class="episode-title-ger">Sechs</strong></td>
+          </tr>
+          <tr class="episode-row upcoming " onclick="window.location='/anime/demons-crest/staffel-1/episode-7'">
+            <td class="episode-title-cell">
+              <strong class="d-block episode-title-ger" title=""></strong>
+              <span class="text-white-50 episode-title-eng" title="Episode 7"> Episode 7 </span>
+              <span class="badge badge-upcoming mt-1"> DEMNÄCHST </span>
+              <span class="badge badge-release mt-1"> Freitag, 11.12.2026 ~13:10&nbsp;Uhr </span>
+            </td>
+            <td class="episode-watch-cell"><span>— TBA —</span></td>
+          </tr>
+        </tbody></table>
+        """
+        let eps = SeriesParser.parseEpisodes(html, slug: "demons-crest", season: 1)
+        XCTAssertEqual(eps.map(\.number), [6, 7])
+        XCTAssertFalse(eps[0].isUpcoming)
+        XCTAssertNil(eps[0].releaseNote)
+        XCTAssertTrue(eps[1].isUpcoming)
+        XCTAssertEqual(eps[1].title, "Episode 7")
+        XCTAssertEqual(eps[1].releaseNote, "Freitag, 11.12.2026 ~13:10 Uhr")
+    }
+
+    func testEpisodeRefDecodesOldDataAsReleased() throws {
+        let json = #"{"seriesSlug":"x","season":1,"number":2,"title":"T","url":"https://aniworld.to/anime/x/staffel-1/episode-2"}"#
+        let ep = try JSONDecoder().decode(EpisodeRef.self, from: Data(json.utf8))
+        XCTAssertFalse(ep.isUpcoming)
+        XCTAssertNil(ep.releaseNote)
+        var upcoming = ep
+        upcoming.isUpcoming = true
+        XCTAssertEqual(ep, upcoming)
+    }
+
     func testEpisodesFilms() throws {
         let eps = SeriesParser.parseEpisodes(try Fixture.text("films_naruto.html"), slug: "naruto", season: 0)
         XCTAssertFalse(eps.isEmpty)

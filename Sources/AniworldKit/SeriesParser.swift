@@ -64,15 +64,39 @@ enum SeriesParser {
             ? "^/anime/(?:stream/)?\(esc)/(?:staffel-0/episode-|filme/film-)(\\d+)/?$"
             : "^/anime/(?:stream/)?\(esc)/staffel-\(season)/episode-(\\d+)/?$"
         let titles = episodeTitles(doc)
+        let upcoming = upcomingEpisodes(doc)
         var seen = Set<Int>()
         var out: [EpisodeRef] = []
         for href in navHrefs(doc) {
             guard let m = Support.match(pattern, in: href), let number = Int(m[1]), seen.insert(number).inserted,
                   let url = Support.absoluteURL(href, base: baseURL) else { continue }
+            let note = upcoming[href]
             out.append(EpisodeRef(seriesSlug: slug, season: season, number: number,
-                                  title: titles[href] ?? "", url: url))
+                                  title: titles[href] ?? "", url: url,
+                                  isUpcoming: note != nil, releaseNote: note.flatMap { $0.isEmpty ? nil : $0 }))
         }
         return out.sorted { $0.number < $1.number }
+    }
+
+    /// path -> release text ("" when unknown) of episodes the site lists as `upcoming`
+    /// (announced, no hosters yet): `#episode-nav a.upcoming` and `tr.episode-row.upcoming`.
+    private static func upcomingEpisodes(_ doc: Document) -> [String: String] {
+        var out: [String: String] = [:]
+        if let anchors = try? doc.select("#episode-nav a.upcoming[href]") {
+            for a in anchors.array() {
+                if let href = try? a.attr("href") { out[Support.path(of: href)] = "" }
+            }
+        }
+        if let rows = try? doc.select("tr.episode-row.upcoming[onclick]") {
+            for row in rows.array() {
+                guard let onclick = try? row.attr("onclick"), let path = onclickPath(onclick) else { continue }
+                let release = ((try? row.select(".badge-release").first()?.text()) ?? "")
+                    .replacingOccurrences(of: "\u{00A0}", with: " ")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                out[path] = release
+            }
+        }
+        return out
     }
 
     /// path -> display title from `tr.episode-row` (or legacy `td.seasonEpisodeTitle`),

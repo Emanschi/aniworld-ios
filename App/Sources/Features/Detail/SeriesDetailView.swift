@@ -470,7 +470,7 @@ struct SeriesDetailView: View {
                     // Offline the list holds only downloads, so there is nothing left to load.
                     if !vm.isOffline {
                         Button {
-                            requestDownload(episodes)
+                            requestDownload(episodes.filter { !$0.isUpcoming })
                             Haptics.impact()
                         } label: {
                             Label(isFilmsSelected ? "Alle Filme laden" : "Ganze Staffel laden",
@@ -490,7 +490,9 @@ struct SeriesDetailView: View {
                         ) {
                             play(episode, episodes: episodes, fromStart: false)
                         }
-                        .contextMenu { episodeMenu(episode, in: episodes) }
+                        .contextMenu {
+                            if !episode.isUpcoming { episodeMenu(episode, in: episodes) }
+                        }
                     }
                 }
             }
@@ -597,9 +599,10 @@ struct SeriesDetailView: View {
             let hasProgress = library.hasProgress(seriesSlug: slug)
             if hasDownloads || hasProgress || !vm.seasons.isEmpty {
                 Menu {
-                    if let season = vm.selectedSeason, !library.allWatched(vm.currentEpisodes) {
+                    let released = vm.currentEpisodes.filter { !$0.isUpcoming }
+                    if let season = vm.selectedSeason, !library.allWatched(released) {
                         Button {
-                            library.markWatched(vm.currentEpisodes, series: displaySummary)
+                            library.markWatched(released, series: displaySummary)
                             Haptics.success()
                         } label: {
                             Label(season == 0 ? "Alle Filme als gesehen markieren"
@@ -701,10 +704,12 @@ struct EpisodeRow: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(displayTitle)
                             .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                            .foregroundStyle(watched ? Theme.textSecondary : .white)
+                            .foregroundStyle(watched || episode.isUpcoming ? Theme.textSecondary : .white)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        if fraction > 0.01 {
+                        if episode.isUpcoming {
+                            upcomingLabel
+                        } else if fraction > 0.01 {
                             ProgressBar(value: fraction, height: 3)
                         }
                     }
@@ -714,12 +719,36 @@ struct EpisodeRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
-            DownloadButton(state: downloadState, action: onDownloadTap)
+            // Announced episodes are shown but cannot be played or downloaded yet.
+            .disabled(episode.isUpcoming)
+            if !episode.isUpcoming {
+                DownloadButton(state: downloadState, action: onDownloadTap)
+            }
         }
         .padding(12)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface)
         )
+        .opacity(episode.isUpcoming ? 0.55 : 1)
+        .accessibilityHint(episode.isUpcoming ? "Noch nicht erschienen" : "")
+    }
+
+    /// "DEMNÄCHST" badge plus the release date the site announces, if any.
+    private var upcomingLabel: some View {
+        HStack(spacing: 6) {
+            Text("DEMNÄCHST")
+                .font(.system(.caption2, design: .rounded).weight(.heavy))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Theme.accent.opacity(0.6)))
+            if let note = episode.releaseNote, !note.isEmpty {
+                Text(note)
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
     }
 
     private var numberBadge: some View {
@@ -732,7 +761,10 @@ struct EpisodeRow: View {
 
     @ViewBuilder
     private var trailingIcon: some View {
-        if watched {
+        if episode.isUpcoming {
+            Image(systemName: "clock")
+                .foregroundStyle(Theme.textTertiary)
+        } else if watched {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Theme.success)
         } else {
