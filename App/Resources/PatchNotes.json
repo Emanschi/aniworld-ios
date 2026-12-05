@@ -3,7 +3,7 @@
     "version": "0.5.4",
     "date": "2026-12-02",
     "notes": [
-      "Behoben: Cover von Favoriten und Weiterschauen-Einträgen, die vor dem aniworld-Update gespeichert wurden, werden wieder angezeigt statt nur der Anfangsbuchstaben. Beim Herunterladen wird das Cover der Serie mitgespeichert und ist so auch offline zu sehen.",
+      "Behoben: Cover von Favoriten, Weiterschauen-Einträgen und Statistiken, die vor dem aniworld-Update gespeichert wurden, werden wieder angezeigt statt nur der Anfangsbuchstaben – auch im Widget, im Player und beim Streamen auf andere Geräte. Beim Herunterladen wird das Cover der Serie mitgespeichert und ist so auch offline zu sehen.",
       "Behoben: Downloads brechen nicht mehr gleich ab, wenn ein Hoster einmal hakt – er bekommt einen zweiten Versuch, und schlägt ein Download fehl, steht dort der echte Grund statt „Kein abspielbarer Stream“. Nicht erreichbare Hoster halten den Start nicht mehr lange auf.",
       "Behoben: Ohne Internet zeigt die Serienseite jetzt deine heruntergeladenen Folgen und spielt sie direkt ab, statt nur „Keine Verbindung“ anzuzeigen.",
       "Neu: Download-Ordner. Wähle in den Einstellungen einen Ordner auf deinem Gerät (nicht iCloud), in dem deine Downloads gespeichert werden. Sie überstehen so eine Neuinstallation der App und werden danach automatisch wiedererkannt; vorhandene Downloads lassen sich mit einem Tippen in den Ordner verschieben.",

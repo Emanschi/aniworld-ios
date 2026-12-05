@@ -207,3 +207,12 @@ actor CoverProvider {
         }
     }
 }
+
+extension SeriesStat {
+    /// Summary for showing the cover via `SeriesCover` (which also looks up missing covers).
+    var summary: SeriesSummary {
+        SeriesSummary(slug: slug, title: title,
+                      url: URL(string: "https://aniworld.to/anime/\(slug)") ?? URL(fileURLWithPath: "/"),
+                      coverURL: coverURL)
+    }
+}

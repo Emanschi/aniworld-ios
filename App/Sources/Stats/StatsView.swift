@@ -238,7 +238,7 @@ struct StatsView: View {
                             .font(AppFont.display(20))
                             .foregroundStyle(Theme.accentGradient)
                             .frame(width: 22)
-                        CoverImage(url: item.coverURL, title: item.title, cornerRadius: 8)
+                        SeriesCover(series: item.summary, cornerRadius: 8)
                             .frame(width: 44)
                         VStack(alignment: .leading, spacing: 5) {
                             Text(item.title)

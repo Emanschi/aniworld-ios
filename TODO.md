@@ -47,3 +47,9 @@
   - Ursache: Favoriten/Weiterschauen speichern noch Cover-Adressen aus dem alten aniworld-Design (`/public/img/cover/…`), die jetzt 404 liefern. Die App holt nur dann eine neue Adresse, wenn gar keine gespeichert ist.
   - Lädt ein gespeichertes Cover nicht, die aktuelle Adresse von der Serienseite holen; beim Öffnen einer Serie die gespeicherten Einträge mit dem neuen Cover aktualisieren.
   - Beim Herunterladen einer Serie das Cover mit speichern, damit es offline (Serienseite, Favoriten, Weiterschauen) angezeigt wird; beim Löschen der letzten Folge wieder entfernen.
+
+- [x] **9. Reste des alten aniworld-Designs (Prüfung vom 2026-12-05)**
+  - Erledigt (2026-12-05): Alte Cover-Links werden beim Einlesen gespeicherter Daten (`SeriesSummary`, `WatchSession`, damit auch Downloads und iCloud-Sync) verworfen; `SeriesCover` holt dann das aktuelle Cover und schreibt es zurück. Statistik/Jahresrückblick nutzen `SeriesCover`. Startseiten-Unterzeile liest `.v2-poster__sub`. Core-Tests grün, App nicht auf dem Gerät getestet.
+  - Alte Cover-Links (`/public/img/…`, liefern 404) stecken auch in Statistik/Jahresrückblick, Player-Ladebildschirm, Cast-Ansicht, Sperrbildschirm-Cover, Chromecast-Bild und Widget. Beim Start einmal alle gespeicherten alten Cover-Links (Favoriten, Weiterschauen, Downloads, Statistik) entfernen, damit überall das aktuelle Cover geholt wird.
+  - Startseite: Die Unterzeile unter den Postern (Genre) bleibt leer, weil die Klasse jetzt `v2-poster__sub` statt `v2-poster__meta` heißt.
+  - Geprüft, kein Handlungsbedarf: Konto-Login. Die Login-Seite hat kein „Angemeldet bleiben“ mehr, aber die Anmeldung funktioniert laut Test auf dem Gerät seit Einführung ohne Abmeldungen; der Code ist seitdem unverändert.

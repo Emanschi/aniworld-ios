@@ -75,7 +75,8 @@ public struct WatchSession: Codable, Hashable, Identifiable, Sendable {
         id = try c.decode(String.self, forKey: .id)
         seriesSlug = try c.decode(String.self, forKey: .seriesSlug)
         seriesTitle = try c.decodeIfPresent(String.self, forKey: .seriesTitle) ?? seriesSlug
-        coverURL = try c.decodeIfPresent(URL.self, forKey: .coverURL)
+        let cover = try c.decodeIfPresent(URL.self, forKey: .coverURL)
+        coverURL = SeriesSummary.isLegacyCover(cover) ? nil : cover
         season = try c.decodeIfPresent(Int.self, forKey: .season) ?? 1
         episode = try c.decodeIfPresent(Int.self, forKey: .episode) ?? 1
         language = try c.decodeIfPresent(StreamLanguage.self, forKey: .language)

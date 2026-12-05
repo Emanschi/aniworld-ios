@@ -43,6 +43,25 @@ public struct SeriesSummary: Identifiable, Hashable, Codable, Sendable {
         self.description = description
         self.coverURL = coverURL
     }
+
+    private enum CodingKeys: String, CodingKey { case slug, title, url, description, coverURL }
+
+    /// Drops cover links from the old site design while decoding (favorites, history, downloads and
+    /// sync data saved before the redesign); views then look up the current cover.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        slug = try c.decode(String.self, forKey: .slug)
+        title = try c.decode(String.self, forKey: .title)
+        url = try c.decode(URL.self, forKey: .url)
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        let cover = try c.decodeIfPresent(URL.self, forKey: .coverURL)
+        coverURL = Self.isLegacyCover(cover) ? nil : cover
+    }
+
+    /// Cover links of the old aniworld.to design (`/public/img/cover/...`) answer with 404 since the redesign.
+    public static func isLegacyCover(_ url: URL?) -> Bool {
+        url?.path.hasPrefix("/public/img/") == true
+    }
 }
 
 /// A season entry. `number == 0` is the films section.

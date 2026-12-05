@@ -244,7 +244,7 @@ struct RecapStoryView: View {
             Spacer()
             headline("Deine Nummer 1")
             if let top {
-                CoverImage(url: top.coverURL, title: top.title, cornerRadius: 16)
+                SeriesCover(series: top.summary, cornerRadius: 16)
                     .frame(width: 170)
                     .cardShadow()
                 big(top.title, size: 34)
