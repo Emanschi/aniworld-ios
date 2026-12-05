@@ -21,7 +21,8 @@
   - Erledigt (2026-12-05): Links neben jedem Panel Play/Pause, ±10 s und Zeitanzeige; im Intro-/Outro-Editor zusätzlich ±1 s und schwächer abgedunkelt.
   - Wenn im Player das Menü oder speziell das Einstellen von Intro-/Outro-Zeiten geöffnet ist, soll man links weiterhin das Video pausieren/abspielen sowie vor- und zurückspulen können, damit sich Start- und Endzeiten leichter exakt setzen lassen.
 
-- [ ] **5. „Fehler melden“ in den Einstellungen**
+- [x] **5. „Fehler melden“ in den Einstellungen**
+  - Erledigt (2026-12-05): Eintrag „Fehler melden“ im Abschnitt Info, öffnet die GitHub-Issues-Seite.
   - In den Einstellungen einen Punkt **„Fehler melden“** hinzufügen, der direkt auf die GitHub-Issues-Seite (`https://github.com/Emanschi/aniworld-ios/issues`) verlinkt.
 
 - [ ] **6. Bugfix: Unveröffentlichte Folgen (`upcoming` / TBA) sichtbar als „Demnächst“ markieren und sperren (z. B. *Demon's Crest*)**
