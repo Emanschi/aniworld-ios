@@ -3,6 +3,7 @@
     "version": "0.5.4",
     "date": "2026-12-02",
     "notes": [
+      "Neu: Download-Ordner. Wähle in den Einstellungen einen Ordner auf deinem Gerät (nicht iCloud), in dem deine Downloads gespeichert werden. Sie überstehen so eine Neuinstallation der App und werden danach automatisch wiedererkannt; vorhandene Downloads lassen sich mit einem Tippen in den Ordner verschieben.",
       "Behoben: Angekündigte, noch nicht erschienene Folgen stehen jetzt ausgegraut als „Demnächst“ (mit Datum) in der Liste, statt beim Abspielen einen Fehler zu zeigen. Autoplay und Benachrichtigungen warten, bis sie wirklich da sind.",
       "Neu: „Fehler melden“ in den Einstellungen unter Info führt direkt zur Fehlerseite auf GitHub.",
       "Ist im Player ein Menü offen, z. B. zum Festlegen von Intro und Outro, kannst du links weiter pausieren und spulen – im Intro-Editor auch sekundengenau.",

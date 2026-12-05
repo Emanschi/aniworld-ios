@@ -12,7 +12,8 @@
   - Aktuell zeigt die Serienseite ohne Internetverbindung „Keine Verbindung“ / kein Internet, sodass man heruntergeladene Folgen nur umständlich über die Downloads-Seite starten kann.
   - Heruntergeladene Serien und Episoden sollen auch offline direkt über die Serienseite angezeigt und abgespielt werden können.
 
-- [ ] **3. Downloads unabhängig von der App-Instanz in festem lokalem Ordner speichern**
+- [x] **3. Downloads unabhängig von der App-Instanz in festem lokalem Ordner speichern**
+  - Erledigt: Nutzer wählt einmal einen lokalen Ordner (Security-Scoped-Bookmark); Downloads liegen dort unter `AniWorld Downloads/<serie>/<folge>.mp4|.movpkg` samt JSON-Manifest und werden bei jedem Start sowie nach einer Neuinstallation automatisch wieder eingelesen.
   - Aktuell entfernt iOS die im App-Container (`Application Support/Downloads`) gespeicherten Downloads, sobald die Sideload-Signatur abläuft bzw. die App ersetzt wird.
   - Downloads sollen in einem lokalen Ordner auf dem Gerät (nicht iCloud!) immer am selben Ort bzw. mit einer festen, eindeutigen Ordnerstruktur gespeichert werden.
   - Jede App-Instanz soll beim Start / Einrichten aus diesem Ordner lesen und bereits vorhandene Downloads automatisch erkennen und in der App anzeigen.

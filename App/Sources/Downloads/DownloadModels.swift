@@ -42,6 +42,9 @@ struct DownloadRecord: Codable, Identifiable, Hashable {
     var isCompressed: Bool? = false
     /// Kurzbezeichnung des Ergebnisses ("HEVC", "720p", "480p"), nil wenn nicht komprimiert.
     var compressionLabel: String? = nil
+    /// True when the file lives in the user's download folder; `relativePath` is then relative to that
+    /// folder (`<series-slug>/<file>`) instead of the app's home directory.
+    var inFolder: Bool? = nil
 }
 
 enum DownloadJobStatus: String, Codable {
