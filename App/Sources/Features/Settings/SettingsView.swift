@@ -435,6 +435,11 @@ private struct InfoSection: View {
                 Spacer()
                 Text(versionText).foregroundStyle(Theme.textSecondary)
             }
+            if let url = URL(string: "https://github.com/Emanschi/aniworld-ios/issues") {
+                Link(destination: url) {
+                    Label("Fehler melden", systemImage: "ladybug")
+                }
+            }
             NavigationLink {
                 LicensesView()
             } label: {
