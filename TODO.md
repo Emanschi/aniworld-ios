@@ -33,7 +33,8 @@
   - Diese unveröffentlichten `.upcoming`-Folgen sollen **nicht ausgeblendet**, sondern sichtbar als **„Demnächst“** (inkl. Erscheinungsdatum, falls vorhanden) markiert, **ausgegraut** und **nicht auswählbar bzw. abspielbar** gemacht werden (auch Autoplay, Downloads und `EpisodeWatcher`/Benachrichtigungen dürfen sie nicht als bereits erschienene Folge werten).
   - Erledigt (2026-12-05): `EpisodeRef.isUpcoming`/`releaseNote` aus `a.upcoming`/`tr.episode-row.upcoming`/`.badge-release`; Folgen ausgegraut mit „DEMNÄCHST“ + Datum, nicht abspiel-/ladbar, von Autoplay, Weiter/Zurück und `EpisodeWatcher` übersprungen.
 
-- [ ] **7. Bugfix: Downloads schlagen fehl („Kein abspielbarer Stream“), obwohl Streamen klappt**
+- [x] **7. Bugfix: Downloads schlagen fehl („Kein abspielbarer Stream“), obwohl Streamen klappt**
+  - Erledigt (2026-12-05): Übertragungsfehler werden pro Hoster mit Domain/Code angezeigt, ein Hoster bekommt einen zweiten Versuch (insgesamt bis zu vier), hängende VOE-Spiegel brechen nach 8 s ohne Wiederholung ab. Auf dem Gerät getestet: Downloads laufen wieder. Der eigene Segment-Download als Ausweichweg war nicht nötig.
   - Seit dem aniworld-Update hängt VOE oft an einem nicht erreichbaren Spiegel-Server; übrig bleibt meist nur Vidmoly (HLS). Dessen Download schlägt auf dem Gerät fehl, danach wird Vidmoly für den Job gestrichen und am Ende steht die irreführende Meldung „Kein abspielbarer Stream gefunden“.
   - Den echten Übertragungsfehler pro Hoster sichtbar machen (z. B. „Vidmoly: …“), statt ihn zu überschreiben.
   - Den letzten funktionierenden Hoster bei einem Übertragungsfehler nicht sofort streichen, sondern erneut versuchen.
