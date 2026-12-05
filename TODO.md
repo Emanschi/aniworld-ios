@@ -53,3 +53,8 @@
   - Alte Cover-Links (`/public/img/…`, liefern 404) stecken auch in Statistik/Jahresrückblick, Player-Ladebildschirm, Cast-Ansicht, Sperrbildschirm-Cover, Chromecast-Bild und Widget. Beim Start einmal alle gespeicherten alten Cover-Links (Favoriten, Weiterschauen, Downloads, Statistik) entfernen, damit überall das aktuelle Cover geholt wird.
   - Startseite: Die Unterzeile unter den Postern (Genre) bleibt leer, weil die Klasse jetzt `v2-poster__sub` statt `v2-poster__meta` heißt.
   - Geprüft, kein Handlungsbedarf: Konto-Login. Die Login-Seite hat kein „Angemeldet bleiben“ mehr, aber die Anmeldung funktioniert laut Test auf dem Gerät seit Einführung ohne Abmeldungen; der Code ist seitdem unverändert.
+
+- [ ] **10. Downloads: bereits gesehene Folgen nicht laden und geräteübergreifend aufräumen**
+  - „Ganze Staffel laden“ lädt aktuell auch Folgen, die schon angeschaut wurden. Künftig nur die noch nicht gesehenen Folgen der Staffel laden.
+  - Der Button heißt dann z. B. „Restliche Folgen laden“ bzw. „Rest der Staffel laden“ (sobald schon Folgen gesehen sind; sonst weiter „Ganze Staffel laden“).
+  - Wurden Folgen auf einem anderen Gerät gesehen (per iCloud-Sync), liegen aber auf diesem Gerät noch als Download, sollen sie hier ebenfalls gelöscht werden (wie bei „Gesehene Folgen automatisch löschen“).
