@@ -147,7 +147,10 @@ struct SeriesDetailView: View {
         .task(id: series.slug) {
             await vm.load(series: series, preferredSeason: lastWatched?.episode.season, service: service,
                           downloaded: downloadedEpisodes)
-            if let detail = vm.detail, !vm.isOffline { stats.noteSeries(detail) }
+            if let detail = vm.detail, !vm.isOffline {
+                stats.noteSeries(detail)
+                library.refreshCover(displaySummary)
+            }
         }
         .onChange(of: network.isOnline) { _, online in
             // Offline page: load the full page as soon as the connection is back.
@@ -162,7 +165,9 @@ struct SeriesDetailView: View {
     // MARK: Backdrop
 
     private var backdrop: some View {
-        let url = vm.detail?.backdropURL ?? vm.detail?.coverURL ?? series.coverURL
+        let url = vm.isOffline
+            ? OfflineCoverStore.shared.fileURL(for: series.slug) ?? series.coverURL
+            : vm.detail?.backdropURL ?? vm.detail?.coverURL ?? series.coverURL
         return Color.clear
             .frame(height: 440)
             .frame(maxWidth: .infinity)

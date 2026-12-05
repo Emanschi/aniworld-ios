@@ -336,6 +336,7 @@ final class DownloadManager {
         Task { await self.restoreTasks() }
         // Pick up downloads that are already in the folder (e.g. after a reinstall).
         rescanFolder()
+        saveMissingOfflineCovers()
     }
 
     // MARK: Queries
@@ -416,6 +417,7 @@ final class DownloadManager {
         }
         saveIndex()
         pump()
+        if index > 0 { saveOfflineCover(series) }
     }
 
     func retry(_ id: String) {
@@ -439,10 +441,12 @@ final class DownloadManager {
         compressTasks[id] = nil
         wifiOnlyTasks.remove(id)
         suspendedForWiFi.remove(id)
+        let slug = jobs[id]?.series.slug
         jobs[id] = nil
         cancelSessionTasks(id: id)
         saveIndex()
         pump()
+        if let slug { removeOfflineCoverIfUnused(slug) }
     }
 
     /// Deletes a finished download from disk.
@@ -457,6 +461,30 @@ final class DownloadManager {
         }
         records.removeAll { $0.id == id }
         saveIndex()
+        removeOfflineCoverIfUnused(record.series.slug)
+    }
+
+    // MARK: Offline covers
+
+    /// Saves the series cover next to the downloads so it shows without a connection.
+    private func saveOfflineCover(_ series: SeriesSummary) {
+        let service = self.service
+        Task.detached(priority: .utility) {
+            await OfflineCoverStore.shared.save(series, service: service)
+        }
+    }
+
+    /// Saves missing covers for all series with downloads (e.g. downloaded before covers were kept).
+    private func saveMissingOfflineCovers() {
+        var seen = Set<String>()
+        let series = records.map(\.series) + jobs.values.map(\.series)
+        for item in series where seen.insert(item.slug).inserted {
+            if OfflineCoverStore.shared.fileURL(for: item.slug) == nil { saveOfflineCover(item) }
+        }
+    }
+
+    private func removeOfflineCoverIfUnused(_ slug: String) {
+        if !hasDownloads(seriesSlug: slug) { OfflineCoverStore.shared.remove(slug: slug) }
     }
 
     func deleteAll(seriesSlug: String) {
@@ -954,7 +982,10 @@ final class DownloadManager {
             records.removeAll { $0.inFolder == true && !foundIDs.contains($0.id) }
             if records.count != before { changed = true }
         }
-        if changed { saveIndex() }
+        if changed {
+            saveIndex()
+            saveMissingOfflineCovers()
+        }
     }
 
     /// Moves all downloads from the app container into the folder (in the background, one after another).

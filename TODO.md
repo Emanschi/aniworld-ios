@@ -40,3 +40,10 @@
   - Den letzten funktionierenden Hoster bei einem Übertragungsfehler nicht sofort streichen, sondern erneut versuchen.
   - Nicht antwortende Hoster-Spiegel schneller abbrechen, damit der Download-Start nicht eine Minute hängt.
   - Falls der HLS-Download auf dem Gerät grundsätzlich scheitert: eigenen Download der Segmente als Ausweichweg prüfen (erst nach Auswertung des echten Fehlertexts).
+
+- [x] **8. Bugfix: Cover fehlen bei Favoriten und offline bei heruntergeladenen Serien**
+  - Erledigt (2026-12-05): Lädt ein gespeichertes Cover nicht, holt die App die aktuelle Adresse und speichert sie im Eintrag (auch beim Öffnen der Serie). Downloads legen das Cover unter `Downloads/Covers` ab (auch nachträglich für vorhandene Downloads); es wird beim Löschen der letzten Folge entfernt. Noch nicht auf dem Gerät getestet.
+  - Bei manchen Serien (bei mir die Favoriten) wird auch online kein Cover angezeigt, nur die Anfangsbuchstaben – erst auf der Serienseite erscheint es.
+  - Ursache: Favoriten/Weiterschauen speichern noch Cover-Adressen aus dem alten aniworld-Design (`/public/img/cover/…`), die jetzt 404 liefern. Die App holt nur dann eine neue Adresse, wenn gar keine gespeichert ist.
+  - Lädt ein gespeichertes Cover nicht, die aktuelle Adresse von der Serienseite holen; beim Öffnen einer Serie die gespeicherten Einträge mit dem neuen Cover aktualisieren.
+  - Beim Herunterladen einer Serie das Cover mit speichern, damit es offline (Serienseite, Favoriten, Weiterschauen) angezeigt wird; beim Löschen der letzten Folge wieder entfernen.
