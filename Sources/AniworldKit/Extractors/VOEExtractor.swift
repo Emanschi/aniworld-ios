@@ -10,6 +10,8 @@ import Foundation
 struct VOEExtractor: StreamExtractor {
     static let junkPairs = ["@$", "^^", "~@", "%?", "*~", "!!", "#&"]
     static let maxBounces = 3
+    /// VOE's rotating mirrors are sometimes unreachable; give up quickly so the next hoster gets its turn.
+    static let mirrorTimeout: TimeInterval = 8
 
     static func parseEmbed(_ html: String) -> URL? {
         guard let m = Support.match(#"<script[^>]+type="application/json"[^>]*>(.*?)</script>"#, in: html,
@@ -71,7 +73,8 @@ struct VOEExtractor: StreamExtractor {
         for _ in 0..<Self.maxBounces {
             guard let hop = Support.match(#"window\.location\.href\s*=\s*['"]([^'"]+)['"]"#, in: response.text),
                   let next = Support.absoluteURL(hop[1], base: response.url),
-                  let nextResponse = try? await http.get(next, headers: ["Referer": Support.origin(of: response.url)]),
+                  let nextResponse = try? await http.get(next, headers: ["Referer": Support.origin(of: response.url)],
+                                                         timeout: Self.mirrorTimeout),
                   nextResponse.status < 400 else { break }
             response = nextResponse
         }

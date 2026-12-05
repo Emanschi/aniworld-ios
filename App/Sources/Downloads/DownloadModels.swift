@@ -71,6 +71,10 @@ struct DownloadJob: Codable, Identifiable, Hashable {
     var isCompressing: Bool? = nil
     /// "Später im WLAN laden": the job starts only while Wi-Fi is available (independent of the global setting).
     var waitsForWiFi: Bool? = nil
+    /// Last transfer error per hoster ("Vidmoly" -> message), so the real cause stays visible.
+    var hosterErrors: [String: String]? = nil
+    /// Number of failed transfers per hoster; a hoster is only skipped after repeated failures.
+    var transferFailures: [String: Int]? = nil
 }
 
 /// What the UI shows for one episode.
