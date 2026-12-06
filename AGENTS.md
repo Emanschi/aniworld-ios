@@ -19,6 +19,18 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
   `176057845+Emanschi@users.noreply.github.com`, Axsel1 `274859569+Axsel1-eins@users.noreply.github.com`.
 - `main` wird nur per Merge von `dev` aktualisiert, nachdem der User zugestimmt hat.
 
+## Private Daten (immer!)
+
+- Das Repo ist öffentlich. **Keine privaten Daten committen oder pushen:** keine IP-Adressen, ASN, Standortdaten,
+  Cookies, Sitzungs-, Stream- oder Login-Tokens, Passwörter, API-Keys, private E-Mail-Adressen, Namen, Gerätenamen,
+  lokale Pfade (`/home/...`) oder Netzwerkdaten des Users.
+- Gespeicherte Webseiten als Testdaten (`Tests/AniworldKitTests/Fixtures/`) vor dem Commit prüfen: Hoster und
+  aniworld.to schreiben IP, ASN, Sitzungs-IDs und signierte URLs (`?t=…`, `asn=…`, `*_sid`, `hash`) in die Seite.
+  Diese Werte durch Beispielwerte ersetzen (IP `203.0.113.x`, ASN `64496`, Token-Platzhalter).
+- Vor jedem Commit den Diff auf solche Daten prüfen, auch in Logs, Screenshots und Debug-Ausgaben. Was einmal
+  gepusht ist, bleibt im Git-Verlauf öffentlich.
+- Externe Dienste (Websuche, APIs) nie mit privaten Daten des Users aufrufen.
+
 ## CI / Pipeline
 
 - **Die Pipeline (`.github/workflows/**`, `scripts/build-ipa.sh`, `scripts/update-altstore-source.py`,
