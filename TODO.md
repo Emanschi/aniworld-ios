@@ -58,3 +58,8 @@
   - „Ganze Staffel laden“ lädt aktuell auch Folgen, die schon angeschaut wurden. Künftig nur die noch nicht gesehenen Folgen der Staffel laden.
   - Der Button heißt dann z. B. „Restliche Folgen laden“ bzw. „Rest der Staffel laden“ (sobald schon Folgen gesehen sind; sonst weiter „Ganze Staffel laden“).
   - Wurden Folgen auf einem anderen Gerät gesehen (per iCloud-Sync), liegen aber auf diesem Gerät noch als Download, sollen sie hier ebenfalls gelöscht werden (wie bei „Gesehene Folgen automatisch löschen“).
+
+- [ ] **11. Bugfix: Sperrbildschirm-Player wird beim Streamen auf Chromecast nicht aktualisiert**
+  - Während auf einen Chromecast gestreamt wird, zeigt der Player auf dem Sperrbildschirm (bzw. im Kontrollzentrum) nicht den aktuellen Zustand des Fernsehers (Position, Play/Pause, Länge).
+  - Beim Casten soll die Now-Playing-Anzeige (`NowPlayingController`) Zustand, Position und Länge vom Fernseher übernehmen, und Play/Pause/Spulen vom Sperrbildschirm sollen an den Fernseher gehen.
+  - Im Android-Repo bereits behoben (Commit `5dee777`, `CastAwarePlayer.kt`) – als Vorlage nutzen.
