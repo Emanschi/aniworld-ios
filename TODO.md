@@ -63,3 +63,24 @@
   - Während auf einen Chromecast gestreamt wird, zeigt der Player auf dem Sperrbildschirm (bzw. im Kontrollzentrum) nicht den aktuellen Zustand des Fernsehers (Position, Play/Pause, Länge).
   - Beim Casten soll die Now-Playing-Anzeige (`NowPlayingController`) Zustand, Position und Länge vom Fernseher übernehmen, und Play/Pause/Spulen vom Sperrbildschirm sollen an den Fernseher gehen.
   - Im Android-Repo bereits behoben (Commit `5dee777`, `CastAwarePlayer.kt`) – als Vorlage nutzen.
+
+- [ ] **12. Bugfix: Wechsel von Download auf Streamen findet keinen Hoster**
+  - Wechselt man mitten in einer heruntergeladenen Folge auf Streamen, findet die App keinen Hoster. Erst nach Löschen und erneutem Herunterladen der Folge funktioniert es wieder.
+  - Streamen soll auch für heruntergeladene Folgen jederzeit die Hoster neu laden können, ohne dass der Download gelöscht werden muss.
+
+- [ ] **13. Bugfix: Heruntergeladene Folge lässt sich nicht auf Chromecast abspielen**
+  - Beim Casten einer heruntergeladenen Folge meldet die App, der Stream könne nicht abgespielt werden, weil es den Hoster nicht gibt – obwohl der Hoster existiert.
+  - Heruntergeladene Folgen sollen sich auf den Chromecast streamen lassen (aus der lokalen Datei oder notfalls über den Hoster).
+
+- [ ] **14. Sperrbildschirm-Anzeige beim Streamen überarbeiten**
+  - Die Anzeige auf dem Sperrbildschirm bzw. im Kontrollzentrum beim Streamen (Titel, Cover, Position, Steuerung) prüfen und verbessern. Hängt mit Punkt 11 (Chromecast) zusammen.
+
+- [ ] **15. Bugfix: Manche Widgets werden nicht richtig angezeigt**
+  - Einige Widgets werden falsch oder unvollständig dargestellt. Betroffene Widget-Größen und Inhalte prüfen und korrigieren.
+
+- [ ] **16. Bugfix: Auf anderem Gerät gesehene Folgen werden nicht gelöscht**
+  - Ist eine Folge auf mehreren Geräten heruntergeladen und wird auf einem Gerät angeschaut, bleibt der Download auf den anderen Geräten liegen, obwohl „Gesehene Folgen automatisch löschen“ an ist. Gehört zum dritten Teil von Punkt 10.
+
+- [ ] **17. Bugfix: Helligkeits-/Lautstärke-Wischen löst beim Öffnen von Kontrollzentrum oder Mitteilungen aus**
+  - Wischt man vom oberen Bildschirmrand nach unten, um Kontrollzentrum oder Mitteilungen zu öffnen, ändert der Player gleichzeitig Helligkeit bzw. Lautstärke.
+  - Wischgesten, die am oberen (und unteren) Bildschirmrand beginnen, sollen die Helligkeits-/Lautstärke-Steuerung nicht auslösen.
