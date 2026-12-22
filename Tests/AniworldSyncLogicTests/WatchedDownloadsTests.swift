@@ -32,6 +32,28 @@ final class WatchedDownloadsTests: XCTestCase {
         XCTAssertEqual(WatchedDownloads.watched((1...3).map { ep(1, $0).id }, progress: progress), [ep(1, 1).id])
     }
 
+    func testRefillTakesNextOpenEpisodesAcrossSeasons() {
+        let list = [ep(0, 1), ep(2, 1), ep(2, 2), ep(1, 1), ep(1, 2), ep(1, 3)]
+        let start = WatchedDownloads.RefillStart(season: 1, number: 2)
+        let all = WatchedDownloads.refillTargets(list, from: start, count: 3, progress: [:], skipped: [])
+        XCTAssertEqual(all.map(\.id), [ep(1, 2).id, ep(1, 3).id, ep(2, 1).id])
+        let some = WatchedDownloads.refillTargets(list, from: start, count: 3, progress: [ep(1, 2).id: watched(0)],
+                                                  skipped: [ep(2, 1).id])
+        XCTAssertEqual(some.map(\.id), [ep(1, 3).id, ep(2, 2).id])
+    }
+
+    func testRefillIgnoresAnnouncedEpisodes() {
+        var next = ep(1, 2)
+        next.isUpcoming = true
+        XCTAssertTrue(WatchedDownloads.refillTargets([ep(1, 1), next], from: .init(season: 1, number: 2), count: 3,
+                                                     progress: [:], skipped: []).isEmpty)
+    }
+
+    func testSlugOfEpisode() {
+        XCTAssertEqual(WatchedDownloads.slug(ofEpisode: "one-shot-s2e13"), "one-shot")
+        XCTAssertNil(WatchedDownloads.slug(ofEpisode: "x"))
+    }
+
     func testOfflineNextNeverSkipsAGap() {
         XCTAssertEqual(WatchedDownloads.next(after: ep(1, 1), downloaded: [ep(1, 1), ep(1, 2)])?.number, 2)
         XCTAssertNil(WatchedDownloads.next(after: ep(1, 1), downloaded: [ep(1, 1), ep(1, 3)]))

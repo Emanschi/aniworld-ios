@@ -42,6 +42,8 @@ final class LibraryStore {
     @ObservationIgnored var onChange: (() -> Void)?
     /// Called after a sync with the episodes that another device marked as watched.
     @ObservationIgnored var onRemoteWatched: (([String]) -> Void)?
+    /// Called with the series slug after episodes were marked as watched by hand.
+    @ObservationIgnored var onWatched: ((String) -> Void)?
 
     @ObservationIgnored private let fileURL: URL?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -256,6 +258,7 @@ final class LibraryStore {
             }
         }
         scheduleSave()
+        if watched { onWatched?(series.slug) }
     }
 
     /// Marks all episodes up to and including `episode` in its season as watched.
@@ -279,6 +282,7 @@ final class LibraryStore {
                                      updatedAt: now, isFinished: true))
         }
         scheduleSave()
+        onWatched?(series.slug)
     }
 
     /// Marks the given episodes as watched (e.g. a season or series already seen elsewhere).
@@ -305,6 +309,7 @@ final class LibraryStore {
                                      updatedAt: now, isFinished: true))
         }
         scheduleSave()
+        onWatched?(series.slug)
     }
 
     /// Whether every given episode is marked watched.

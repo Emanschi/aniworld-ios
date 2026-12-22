@@ -5,6 +5,8 @@ struct PatchNoteEntry: Codable, Identifiable, Hashable {
     let version: String
     let date: String
     let notes: [String]
+    /// The two to four most important changes; the rest folds away below them.
+    var highlights: [String]? = nil
 
     var id: String { version }
 
@@ -110,7 +112,9 @@ enum PatchNotesStore {
                 !seen.contains(entry.version + "|" + note)
             }
             if !fresh.isEmpty {
-                result.append(PatchNoteEntry(version: entry.version, date: entry.date, notes: fresh))
+                result.append(PatchNoteEntry(version: entry.version, date: entry.date, notes: fresh,
+                                             // An entry that only got a few more lines shows just these.
+                                             highlights: fresh.count == entry.notes.count ? entry.highlights : nil))
             }
         }
         return result.isEmpty ? nil : result
@@ -128,6 +132,9 @@ enum PatchNotesStore {
 
 private struct PatchNoteCard: View {
     let entry: PatchNoteEntry
+    @State private var expanded = false
+
+    private var highlights: [String] { entry.highlights ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -140,22 +147,55 @@ private struct PatchNoteCard: View {
                     .font(AppFont.caption)
                     .foregroundStyle(Theme.textTertiary)
             }
-            ForEach(entry.notes, id: \.self) { (note: String) in
-                HStack(alignment: .top, spacing: 10) {
-                    Circle()
-                        .fill(Theme.accentGradient)
-                        .frame(width: 7, height: 7)
-                        .padding(.top, 7)
-                    Text(note)
-                        .font(.system(.subheadline, design: .rounded))
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+            if highlights.isEmpty {
+                lines(entry.notes)
+            } else {
+                ForEach(highlights, id: \.self) { (text: String) in
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "star.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.accentGradient)
+                            .padding(.top, 4)
+                        Text(text)
+                            .font(.system(.body, design: .rounded).weight(.semibold))
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(expanded ? "Weniger anzeigen" : "Alle \(entry.notes.count) Änderungen")
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption.weight(.bold))
+                    }
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(minHeight: 36)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if expanded { lines(entry.notes) }
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.cardRadius).fill(Theme.surface))
+    }
+
+    private func lines(_ notes: [String]) -> some View {
+        ForEach(notes, id: \.self) { (note: String) in
+            HStack(alignment: .top, spacing: 10) {
+                Circle()
+                    .fill(Theme.accentGradient)
+                    .frame(width: 7, height: 7)
+                    .padding(.top, 7)
+                Text(note)
+                    .font(.system(.subheadline, design: .rounded))
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

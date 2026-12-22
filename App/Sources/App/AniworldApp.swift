@@ -39,6 +39,7 @@ struct AniworldApp: App {
                         env.widgets.appBecameActive()
                         env.streakReminders.scheduleSoon()
                         env.auth.checkExpiry()
+                        env.downloads.refill.refillAllIfDue()
                         Task { await env.sideloadReminder.reschedule() }
                     case .background:
                         env.watcher.scheduleBackgroundRefresh()

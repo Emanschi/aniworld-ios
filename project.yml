@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
+  developmentLanguage: de
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -45,6 +46,9 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: AniWorld
+        # The app is German only; without this iOS shows its own buttons ("Back", "Edit") in English.
+        CFBundleDevelopmentRegion: de
+        CFBundleLocalizations: [de]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -99,6 +103,9 @@ targets:
       path: Widgets/Info.plist
       properties:
         CFBundleDisplayName: AniWorld
+        # The app is German only; without this iOS shows its own buttons ("Back", "Edit") in English.
+        CFBundleDevelopmentRegion: de
+        CFBundleLocalizations: [de]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

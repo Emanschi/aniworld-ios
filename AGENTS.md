@@ -78,7 +78,12 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
   anlegen.
 - Kurz und verständlich für Nutzer schreiben (ein Satz pro Punkt), keine Dateinamen oder Interna.
 - Rein interne Änderungen (Refactoring, Doku, Tests) brauchen keinen Eintrag.
-- Die App zeigt diese Notizen nach jedem Update einmal beim ersten Start als Popup an.
+- Die App zeigt diese Notizen nach jedem Update einmal beim ersten Start als Popup an. Bei Versionen mit vielen
+  Punkten zusätzlich `highlights` pflegen (höchstens 3 kurze Sätze); der Rest ist dann eingeklappt.
+- **Tutorial:** Eine große neue Funktion, die man nicht von selbst findet, bekommt einen Übungsschritt in
+  `App/Sources/Features/Tutorial/` (`TutorialStep` mit der nächsthöheren `revision`). Nach dem Update sehen alle nur
+  die neuen Schritte. Kleine Änderungen und Bugfixes bekommen keinen. Ändert sich die Bedienung einer geübten
+  Funktion, den vorhandenen Schritt anpassen.
 
 ## Projekt
 

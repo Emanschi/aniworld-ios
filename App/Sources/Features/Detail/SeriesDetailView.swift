@@ -11,6 +11,9 @@ struct SeriesDetailView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(WatchStatsStore.self) private var stats
     @Environment(NetworkStatus.self) private var network
+    @Environment(EpisodeWatcher.self) private var watcher
+    /// Episodes of a "laden" tap while asking whether to keep only the next few ready.
+    @State private var refillPrompt: RefillPrompt?
     @State private var downloadPrompt: EpisodeRef?
     /// Episodes waiting for the "Über mobile Daten laden?" decision.
     @State private var cellularDownloadEpisodes: [EpisodeRef] = []
@@ -21,6 +24,12 @@ struct SeriesDetailView: View {
     @AppStorage("downloads.deleteWatchedOnly") private var deleteWatchedOnly = false
     @State private var resetPrompt: ResetScope?
     @State private var markAllFailed = false
+
+    private struct RefillPrompt {
+        var all: [EpisodeRef]
+        /// First episode still to be watched.
+        var start: EpisodeRef
+    }
 
     /// What "löschen" applies to; `season` nil = the whole series.
     private struct DeletePrompt {
@@ -148,6 +157,27 @@ struct SeriesDetailView: View {
         } message: {
             Text("Du bist gerade nicht im WLAN. Der Download braucht \(StreamDataFormat.downloadEstimate(episodes: cellularDownloadEpisodes.count)) Datenvolumen. „Später im WLAN laden“ startet ihn automatisch, sobald du wieder im WLAN bist.")
         }
+        .confirmationDialog(
+            "Automatisch nachladen?",
+            isPresented: Binding<Bool>(get: { refillPrompt != nil }, set: { if !$0 { refillPrompt = nil } }),
+            titleVisibility: .visible,
+            presenting: refillPrompt
+        ) { prompt in
+            Button("Ja, immer \(settings.refillCount) bereithalten") {
+                downloads.refill.activate(displaySummary, from: prompt.start)
+                Haptics.success()
+            }
+            Button("Nein, alle \(prompt.all.count) jetzt laden") {
+                // The next question can only appear once this one is gone.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(450))
+                    requestDownload(prompt.all)
+                }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: { _ in
+            Text("Statt alles auf einmal lädt die App im WLAN nur die nächsten Folgen dieser Serie. Hast du eine gesehen, wird sie gelöscht und die nächste geladen. Ändern kannst du das im Menü oben rechts.")
+        }
         .alert("Wartet auf WLAN", isPresented: $wifiOnlyHintShown) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -160,6 +190,7 @@ struct SeriesDetailView: View {
         .task(id: series.slug) {
             await vm.load(series: series, preferredSeason: lastWatched?.episode.season, service: service,
                           downloaded: downloadedEpisodes)
+            watcher.markSeen(series.slug)
             if let detail = vm.detail, !vm.isOffline {
                 stats.noteSeries(detail)
                 library.refreshCover(displaySummary)
@@ -316,7 +347,7 @@ struct SeriesDetailView: View {
 
     private var primaryTarget: PrimaryTarget {
         if let entry = lastWatched {
-            let title = entry.isFinished ? "Nächste Folge" : "Fortsetzen · \(entry.episode.code)"
+            let title = entry.isFinished ? playback.caughtUp(entry)?.label ?? "Nächste Folge" : "Fortsetzen · \(entry.episode.code)"
             return PrimaryTarget(title: title, enabled: true) { playback.resume(entry) }
         }
         if let first = vm.firstEpisode {
@@ -539,10 +570,18 @@ struct SeriesDetailView: View {
                 options: canSwitch ? ["Nur ungesehene (\(unwatched.count))", "Alle (\(all.count))"] : [],
                 selection: Binding<Int>(get: { loadWatchedToo ? 1 : 0 }, set: { loadWatchedToo = $0 == 1 })
             ) {
-                requestDownload(loadAll ? all : unwatched)
+                requestSeason(loadAll ? all : unwatched, unwatched: unwatched)
                 Haptics.impact()
             }
         }
+    }
+
+    /// Where refilling starts when switched on in the menu: the first open episode of the shown season.
+    private var refillStart: EpisodeRef? {
+        guard !isFilmsSelected else { return nil }
+        let episodes = vm.currentEpisodes
+        return WatchedDownloads.worthLoading(episodes, progress: library.progressByEpisode).first
+            ?? WatchedDownloads.released(episodes).last
     }
 
     /// "Restliche Folgen laden", or "Restliche laden" where space is short.
@@ -630,6 +669,16 @@ struct SeriesDetailView: View {
         return downloads.state(for: episode.id) == .downloaded
             ? "Heruntergeladene Folge \(episode.code) löschen?"
             : "Download von \(episode.code) abbrechen?"
+    }
+
+    /// Many episodes at once: first offer to keep only the next few ready.
+    private func requestSeason(_ episodes: [EpisodeRef], unwatched: [EpisodeRef]) {
+        if settings.refillMode == .ask, !downloads.refill.isActive(displaySummary.slug), !isFilmsSelected,
+           unwatched.count > settings.refillCount, let start = unwatched.first {
+            refillPrompt = RefillPrompt(all: episodes, start: start)
+        } else {
+            requestDownload(episodes)
+        }
     }
 
     /// Asks before downloading over mobile data; with "Nur im WLAN" the jobs just wait for Wi-Fi.
@@ -725,6 +774,17 @@ struct SeriesDetailView: View {
                             resetPrompt = .series
                         } label: {
                             Label("Gesamten Fortschritt zurücksetzen", systemImage: "arrow.counterclockwise.circle")
+                        }
+                    }
+                    if settings.refillMode != .off, let start = refillStart {
+                        Toggle(isOn: Binding<Bool>(
+                            get: { downloads.refill.isActive(slug) },
+                            set: { on in
+                                if on { downloads.refill.activate(displaySummary, from: start) }
+                                else { downloads.refill.deactivate(slug) }
+                            }
+                        )) {
+                            Label("Automatisch nachladen", systemImage: "arrow.triangle.2.circlepath")
                         }
                     }
                     if !downloads.finished(seriesSlug: slug, watchedOnly: true).isEmpty {

@@ -815,9 +815,8 @@ final class PlayerViewModel {
     /// Smart Downloads: deletes the download of the episode being left, if it was watched.
     /// Never called while the episode is playing.
     private func deleteWatchedDownloadIfNeeded(episodeID: String) {
-        guard settings?.autoDeleteWatchedDownloads == true,
-              watchedThisSession,
-              let downloads, downloads.state(for: episodeID) == .downloaded else { return }
+        guard watchedThisSession, let downloads, downloads.deletesWatched(seriesSlug: series.slug),
+              downloads.state(for: episodeID) == .downloaded else { return }
         downloads.delete(episodeID)
     }
 

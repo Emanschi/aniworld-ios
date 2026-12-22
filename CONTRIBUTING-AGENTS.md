@@ -43,7 +43,10 @@ go to `$ANIWORLD_LOCAL` (default `~/.cache/aniworld-local`), nothing into the re
      Devices: `iphonese`, `iphone15`, `iphone15promax`, `ipadair11`.
    - `scripts/local/isim.sh preview contM iphonese` for a `#Preview`; the widget previews are in
      `scripts/local/isim/WidgetPreviews.swift.txt`.
-   - Limits: no HLS (a test video plays instead), some SF Symbols are dashed boxes, no real lock screen, cast,
+   - The tutorial is switched off in the test data (`tutorial.seenRevision` = 999 in the app's preferences plist
+     under `~/.cache/aniworld-local/isim/data`); remove the key to test it, or use Einstellungen → Tutorial ansehen.
+   - Limits: no HLS (a test video plays instead) and no HLS downloads, toggles inside menus are not drawn, system
+     buttons stay English, some SF Symbols are dashed boxes, no real lock screen, cast,
      iCloud or hoster playback. A missing API goes into `scripts/local/isim/IsimShims.swift.txt`; never change
      the app for isim.
 3. **Compile with Apple's SDK (xtool):** isim accepts code that Apple's compiler rejects (e.g. "unable to

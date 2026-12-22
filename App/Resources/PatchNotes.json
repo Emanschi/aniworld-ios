@@ -2,7 +2,19 @@
   {
     "version": "0.6.1",
     "date": "2026-12-22",
+    "highlights": [
+      "Automatisch nachladen: Die nächsten Folgen liegen immer offline bereit.",
+      "Neue Folgen erkennst du direkt am Cover deiner Favoriten.",
+      "Chromecast, Sperrbildschirm und Player laufen zuverlässiger."
+    ],
     "notes": [
+      "Neu: Ein kurzes Tutorial zeigt dir an einer Übungsserie die wichtigsten Funktionen. Du kannst es überspringen und in den Einstellungen jederzeit neu starten.",
+      "Neu: „Automatisch nachladen“ hält von einer Serie immer die nächsten Folgen offline bereit. Gesehene werden gelöscht und die nächsten im WLAN geladen. Die App fragt dich pro Serie, einstellbar unter Einstellungen → Downloads.",
+      "Neu: Favoriten mit neuen Folgen haben eine Markierung am Cover, auch ohne eingeschaltete Mitteilungen.",
+      "Die Einstellungen sind in übersichtliche Bereiche aufgeteilt, und „Was ist neu“ zeigt zuerst nur das Wichtigste.",
+      "Deine Downloads findest du jetzt auch auf der Startseite. In „Weiterschauen“ führt das „i“ direkt zur Serie.",
+      "Behoben: Gibt es keine weitere Folge, startet „Nächste Folge“ nicht mehr die letzte von vorn, sondern zeigt „Alles gesehen“ oder „Wartet auf neue Folge“.",
+      "Die Folgenliste im Player zeigt, was du schon gesehen hast, und Knöpfe von iOS wie „Zurück“ und „Bearbeiten“ sind jetzt deutsch.",
       "Behoben: Ist eine gespeicherte Datei beschädigt, gehen Favoriten, Verlauf, Statistik und Downloads nicht mehr verloren. Lesbare Einträge bleiben, die alte Datei wird aufgehoben, und die App bietet dir die letzte Sicherung an.",
       "Behoben: „Ganze Serie als gesehen markieren“ lässt Folgen aus, die noch gar nicht erschienen sind.",
       "Neu: Öffnest du im Player ein Menü, rückt der ganze Player daneben und bleibt normal bedienbar, statt abgedunkelt dahinter zu verschwinden. Im Intro-Editor gibt es zusätzlich Tasten für einzelne Sekunden.",
@@ -20,7 +32,7 @@
       "Behoben: Startest du eine Folge aus der Downloads-Liste, überspringt „Nächste Folge“ keine Folgen mehr, die nicht heruntergeladen sind. Ohne Internet geht es mit der nächsten heruntergeladenen Folge weiter.",
       "Downloads: Die App warnt bei zu wenig Speicherplatz, löscht keine Folge, die gerade läuft, und meldet, wenn der Download-Ordner beim Löschen nicht erreichbar ist.",
       "Widgets: Auf kleineren iPhones wird nichts mehr abgeschnitten, und im getönten Stil von iOS 18 bleiben Cover und Texte erkennbar. Neue Cover erscheinen auch im Widget.",
-      "Neu: Auf Wunsch erinnert dich die App, bevor sie abläuft und neu per Sideload installiert werden muss – einen Tag vorher oder bis zu 7 Tage (Einstellungen → Sideload).",
+      "Neu: Auf Wunsch erinnert dich die App, bevor sie abläuft und neu per Sideload installiert werden muss – einen Tag vorher oder bis zu 7 Tage (Einstellungen → Sideload-Erinnerung).",
       "Behoben: Tippst du während des Schauens auf eine Mitteilung zu einer neuen Folge, öffnet sich die Serie nach dem Schließen des Players, statt verloren zu gehen.",
       "Startseite und Serienseite zeigen nach längerer Pause wieder den aktuellen Stand; die Serienseite lässt sich jetzt auch durch Herunterziehen aktualisieren."
     ]

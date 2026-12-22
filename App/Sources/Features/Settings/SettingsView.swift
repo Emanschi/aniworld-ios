@@ -1,7 +1,122 @@
 import SwiftUI
 import AniworldKit
 
+/// Overview; the switches themselves are on the pages behind it.
 struct SettingsView: View {
+    @Environment(AniworldAuthStore.self) private var auth
+    @Environment(SettingsStore.self) private var settings
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(LibrarySyncService.self) private var sync
+    @Environment(SideloadReminderScheduler.self) private var sideload
+    @AppStorage(TutorialGate.replayKey) private var replayTutorial = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    row("AniWorld-Konto", "person.crop.circle.fill", .indigo, value: auth.isSignedIn ? "Angemeldet" : nil) {
+                        AniworldAccountSection()
+                    }
+                }
+                Section("Schauen") {
+                    row("Wiedergabe & Intro", "play.fill", Theme.accent) { PlaybackSection() }
+                    row("Sprache & Hoster", "globe", .blue, value: settings.languagePriority.first?.shortName,
+                        editable: true) { PrioritySection() }
+                    row("Qualität & mobile Daten", "antenna.radiowaves.left.and.right", .green) { MobileDataSection() }
+                    row("Chromecast", "tv", .teal) { CastSettingsSection() }
+                }
+                Section("Downloads & Daten") {
+                    row("Downloads", "arrow.down", .orange, value: DownloadFormat.bytes(downloads.totalBytes)) {
+                        RefillSettingsSection()
+                        DownloadsSettingsSection()
+                        DownloadFolderSection()
+                    }
+                    row("Synchronisierung", "icloud.fill", .cyan, value: sync.isConfigured ? "An" : "Aus") { SyncSection() }
+                    row("Statistik & Verlauf", "chart.bar.fill", Theme.accentPink) { DataSection() }
+                }
+                Section("App") {
+                    row("Mitteilungen", "bell.fill", .red) { NotificationsSection() }
+                    if sideload.expiresAt != nil {
+                        row("Sideload-Erinnerung", "calendar.badge.clock", .brown,
+                            value: settings.sideloadReminder ? "An" : "Aus") { SideloadReminderSection() }
+                    }
+                    row("Updates & Neuigkeiten", "sparkles", .purple, value: AppVersion.version) {
+                        UpdatesSettingsSection()
+                    }
+                    Button { replayTutorial = true } label: {
+                        SettingsRowLabel(title: "Tutorial ansehen", icon: "graduationcap.fill", color: .mint)
+                    }
+                    row("Info & Lizenzen", "info", .gray) { InfoSection() }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .navigationTitle("Einstellungen")
+        }
+    }
+
+    private func row<Content: View>(_ title: String, _ icon: String, _ color: Color, value: String? = nil,
+                                    editable: Bool = false,
+                                    @ViewBuilder content: @escaping () -> Content) -> some View {
+        NavigationLink {
+            SettingsPage(title: title, editable: editable, content: content)
+        } label: {
+            SettingsRowLabel(title: title, icon: icon, color: color, value: value)
+        }
+    }
+}
+
+private struct SettingsRowLabel: View {
+    let title: String
+    let icon: String
+    let color: Color
+    var value: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(color))
+            Text(title)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            if let value {
+                Text(value)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// One page of the settings with the look of the overview.
+private struct SettingsPage<Content: View>: View {
+    let title: String
+    let editable: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Form { content() }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if editable {
+                    ToolbarItem(placement: .topBarTrailing) { EditButton() }
+                }
+            }
+    }
+}
+
+// MARK: Data
+
+private struct DataSection: View {
     @Environment(LibraryStore.self) private var library
     @Environment(WatchStatsStore.self) private var stats
     @State private var confirmResetStats = false
@@ -9,61 +124,71 @@ struct SettingsView: View {
     @State private var confirmReset = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                AniworldAccountSection()
-                PrioritySection()
-                PlaybackSection()
-                MobileDataSection()
-                CastSettingsSection()
-                DownloadsSettingsSection()
-                DownloadFolderSection()
-                SyncSection()
-                NotificationsSection()
-                SideloadReminderSection()
-                dataSection
-                UpdatesSettingsSection()
-                InfoSection()
-            }
-            .scrollContentBackground(.hidden)
-            .background(AppBackground())
-            .navigationTitle("Einstellungen")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { EditButton() }
-            }
-            .confirmationDialog("Statistik zurücksetzen?", isPresented: $confirmResetStats, titleVisibility: .visible) {
-                Button("Statistik zurücksetzen", role: .destructive) { stats.reset() }
-                Button("Abbrechen", role: .cancel) {}
-            } message: {
-                Text("Alle gespeicherten Statistiken werden gelöscht, auch auf deinen anderen Geräten (bei aktivem iCloud-Sync).")
-            }
-            .confirmationDialog("Gesamten Verlauf löschen?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
-                Button("Verlauf löschen", role: .destructive) { library.clearHistory() }
-                Button("Abbrechen", role: .cancel) {}
-            }
-            .confirmationDialog(
-                "Alles zurücksetzen?",
-                isPresented: $confirmReset,
-                titleVisibility: .visible
-            ) {
-                Button("Alles zurücksetzen", role: .destructive) { library.resetAll() }
-                Button("Abbrechen", role: .cancel) {}
-            } message: {
-                Text("Favoriten, Verlauf, Fortschritt und eigene Intro-Zeiten werden unwiderruflich gelöscht.")
-            }
-        }
-    }
-
-    private var dataSection: some View {
-        Section("Daten") {
+        Section {
             NavigationLink {
                 StatsView()
             } label: {
-                Label("Statistiken", systemImage: "chart.bar.xaxis")
+                Label("Statistiken ansehen", systemImage: "chart.bar.xaxis")
             }
-            Button("Statistik zurücksetzen", role: .destructive) { confirmResetStats = true }
+        }
+        Section("Löschen") {
             Button("Verlauf löschen", role: .destructive) { confirmClearHistory = true }
+                .confirmationDialog("Gesamten Verlauf löschen?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+                    Button("Verlauf löschen", role: .destructive) { library.clearHistory() }
+                    Button("Abbrechen", role: .cancel) {}
+                }
+            Button("Statistik zurücksetzen", role: .destructive) { confirmResetStats = true }
+                .confirmationDialog("Statistik zurücksetzen?", isPresented: $confirmResetStats, titleVisibility: .visible) {
+                    Button("Statistik zurücksetzen", role: .destructive) { stats.reset() }
+                    Button("Abbrechen", role: .cancel) {}
+                } message: {
+                    Text("Alle gespeicherten Statistiken werden gelöscht, auch auf deinen anderen Geräten (bei aktivem iCloud-Sync).")
+                }
             Button("Alles zurücksetzen", role: .destructive) { confirmReset = true }
+                .confirmationDialog("Alles zurücksetzen?", isPresented: $confirmReset, titleVisibility: .visible) {
+                    Button("Alles zurücksetzen", role: .destructive) { library.resetAll() }
+                    Button("Abbrechen", role: .cancel) {}
+                } message: {
+                    Text("Favoriten, Verlauf, Fortschritt und eigene Intro-Zeiten werden unwiderruflich gelöscht.")
+                }
+        }
+    }
+}
+
+// MARK: Refill
+
+private struct RefillSettingsSection: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(DownloadManager.self) private var downloads
+
+    var body: some View {
+        @Bindable var settings = settings
+        Section {
+            Picker("Automatisch nachladen", selection: $settings.refillMode) {
+                ForEach(RefillMode.allCases) { Text($0.title).tag($0) }
+            }
+            if settings.refillMode != .off {
+                Stepper(value: $settings.refillCount, in: 1...10) {
+                    HStack {
+                        Text("Folgen bereithalten")
+                        Spacer()
+                        Text("\(settings.refillCount)").foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                ForEach(downloads.refill.activeSeries) { series in
+                    HStack {
+                        Label(series.title, systemImage: "arrow.triangle.2.circlepath").lineLimit(1)
+                        Spacer()
+                        Button("Beenden") { downloads.refill.deactivate(series.slug) }
+                            .font(.footnote)
+                            .buttonStyle(.borderless)
+                    }
+                }
+            }
+        } header: {
+            Text("Nachladen")
+        } footer: {
+            Text("Hält von einer Serie immer die nächsten Folgen bereit: Hast du eine gesehen, wird sie gelöscht und die nächste im WLAN geladen. „Pro Serie fragen“ fragt, wenn du viele Folgen auf einmal lädst. „Immer“ gilt für jede Serie, von der du etwas herunterlädst.")
         }
     }
 }

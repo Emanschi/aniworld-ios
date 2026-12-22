@@ -91,6 +91,14 @@ final class SettingsStore {
             defaults.set(autoDeleteWatchedDownloads, forKey: Keys.autoDeleteWatchedDownloads)
         }
     }
+    /// Nachschub für heruntergeladene Serien: pro Serie fragen, immer oder nie.
+    var refillMode: RefillMode = .ask {
+        didSet { defaults.set(refillMode.rawValue, forKey: Keys.refillMode) }
+    }
+    /// So viele ungesehene Folgen hält das Nachladen bereit.
+    var refillCount: Int = 3 {
+        didSet { defaults.set(refillCount, forKey: Keys.refillCount) }
+    }
     /// Downloads nur im WLAN durchführen, um mobiles Datenvolumen zu schonen.
     var downloadOnlyOnWiFi: Bool = true {
         didSet {
@@ -139,6 +147,8 @@ final class SettingsStore {
         static let compressDownloads = "settings.compressDownloads"
         static let downloadQuality = "settings.downloadQuality"
         static let autoDeleteWatchedDownloads = "settings.autoDeleteWatchedDownloads"
+        static let refillMode = "settings.refillMode"
+        static let refillCount = "settings.refillCount"
         static let downloadOnlyOnWiFi = "settings.downloadOnlyOnWiFi"
         static let streamQualityWiFi = "settings.streamQualityWiFi"
         static let streamQualityCellular = "settings.streamQualityCellular"
@@ -207,6 +217,12 @@ final class SettingsStore {
         if defaults.object(forKey: Keys.autoDeleteWatchedDownloads) != nil {
             autoDeleteWatchedDownloads = defaults.bool(forKey: Keys.autoDeleteWatchedDownloads)
         }
+        if let raw = defaults.string(forKey: Keys.refillMode), let value = RefillMode(rawValue: raw) {
+            refillMode = value
+        }
+        if defaults.object(forKey: Keys.refillCount) != nil {
+            refillCount = min(max(defaults.integer(forKey: Keys.refillCount), 1), 10)
+        }
         if defaults.object(forKey: Keys.downloadOnlyOnWiFi) != nil {
             downloadOnlyOnWiFi = defaults.bool(forKey: Keys.downloadOnlyOnWiFi)
         }
@@ -229,6 +245,20 @@ final class SettingsStore {
             result.append(lang)
         }
         return result
+    }
+}
+
+/// When finished episodes are replaced by the next ones ("Automatisch nachladen").
+enum RefillMode: String, CaseIterable, Identifiable {
+    case ask, always, off
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ask: "Pro Serie fragen"
+        case .always: "Immer"
+        case .off: "Aus"
+        }
     }
 }
 

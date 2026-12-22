@@ -21,6 +21,10 @@ struct RootView: View {
     @State private var showAccountLogin = false
     @State private var showStats = false
     @State private var pendingDeepLink: URL?
+    /// Exercises on screen, nil = no tutorial.
+    @State private var tutorialSteps: [TutorialStep]?
+    @State private var tutorialIsFirstTime = true
+    @AppStorage(TutorialGate.replayKey) private var replayTutorial = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -53,6 +57,15 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: playback.isMinimized)
+        .fullScreenCover(isPresented: Binding<Bool>(
+            get: { tutorialSteps != nil },
+            set: { shown in if !shown { tutorialSteps = nil } }
+        ), onDismiss: { processDeferred() }) {
+            TutorialView(steps: tutorialSteps ?? [], isFirstTime: tutorialIsFirstTime) {
+                TutorialGate.finish()
+                tutorialSteps = nil
+            }
+        }
         .sheet(isPresented: $sync.showOnboarding, onDismiss: {
             if !sync.isConfigured { sync.skipOnboarding() }
         }) {
@@ -74,7 +87,7 @@ struct RootView: View {
             "Update verfügbar",
             isPresented: Binding<Bool>(
                 // Only when no other sheet (sync setup, patch notes) or the player is on screen.
-                get: { updates.shouldShowPopup && playback.activeSession == nil
+                get: { updates.shouldShowPopup && playback.activeSession == nil && tutorialSteps == nil
                     && patchNotes == nil && !sync.showOnboarding
                     && !showAccountNotice && !showAccountLogin },
                 set: { shown in if !shown { updates.postpone() } }
@@ -179,6 +192,7 @@ struct RootView: View {
                 pendingPatchNotes = PatchNotesStore.consumePendingNotes()
                 presentPatchNotesIfPossible()
                 presentAccountNoticeIfPossible()
+                presentTutorialIfPossible()
             }
             await updates.check()
         }
@@ -189,6 +203,10 @@ struct RootView: View {
         .onChange(of: patchNotes == nil) { _, _ in processDeferred() }
         .onChange(of: watcher.pendingOpenSeries == nil) { _, _ in processDeferred() }
         .onChange(of: showStats) { _, _ in processDeferred() }
+        .onChange(of: downloads.showFolderPrompt) { _, _ in processDeferred() }
+        .onChange(of: updates.shouldShowPopup) { _, _ in processDeferred() }
+        .onChange(of: library.isDamaged) { _, _ in processDeferred() }
+        .onChange(of: replayTutorial) { _, _ in processDeferred() }
         // Startet die Wiedergabe, verschwinden Serien-/Statistik-Sheet, sonst liefe der Player dahinter.
         .onChange(of: playback.activeSession?.id) { _, newID in
             if newID != nil {
@@ -222,7 +240,7 @@ struct RootView: View {
     /// True, solange ein Sheet von RootView oder der Player (nicht minimiert) im Vordergrund ist.
     private var isBlockingPresentation: Bool {
         sync.showOnboarding || sync.conflict != nil || patchNotes != nil
-            || showAccountNotice || showAccountLogin
+            || showAccountNotice || showAccountLogin || tutorialSteps != nil
             || watcher.pendingOpenSeries != nil || showStats
             || (playback.activeSession != nil && !playback.isMinimized)
     }
@@ -272,13 +290,37 @@ struct RootView: View {
         openTappedSeries()
         presentPatchNotesIfPossible()
         presentAccountNoticeIfPossible()
+        presentTutorialIfPossible()
+    }
+
+    /// The tutorial comes last, when the start page would be free: after sync setup, patch notes, account and
+    /// folder hint.
+    private func presentTutorialIfPossible() {
+        guard canPresentTutorial else { return }
+        Task {
+            // A sheet that is just closing has to be gone first, otherwise iOS drops the new one.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard canPresentTutorial else { return }
+            tutorialIsFirstTime = TutorialGate.isFirstTime()
+            let steps = TutorialGate.pendingSteps()
+            // A replay is asked for once; closing the app during it must not bring it back at the next start.
+            replayTutorial = false
+            tutorialSteps = steps
+        }
+    }
+
+    private var canPresentTutorial: Bool {
+        didCheckPatchNotes && !isBlockingPresentation && playback.activeSession == nil
+            && pendingPatchNotes == nil && !downloads.showFolderPrompt && !library.isDamaged
+            && !updates.shouldShowPopup && pendingDeepLink == nil && watcher.tappedSeries == nil
+            && !TutorialGate.pendingSteps().isEmpty
     }
 
     /// Shows pending patch notes only while no other sheet / cover is up.
     private func presentPatchNotesIfPossible() {
         guard let entries = pendingPatchNotes, patchNotes == nil else { return }
         guard !sync.showOnboarding, sync.conflict == nil, playback.activeSession == nil,
-              !showAccountNotice, !showAccountLogin,
+              !showAccountNotice, !showAccountLogin, tutorialSteps == nil,
               watcher.pendingOpenSeries == nil, !showStats else { return }
         pendingPatchNotes = nil
         patchNotes = PatchNotesPayload(entries: entries)
@@ -286,7 +328,8 @@ struct RootView: View {
 
     /// Shows the one-time red account recommendation popup after update / patch notes.
     private func presentAccountNoticeIfPossible() {
-        guard !accountNoticeSeen, !auth.isSignedIn, !showAccountNotice, !showAccountLogin else { return }
+        guard !accountNoticeSeen, !auth.isSignedIn, !showAccountNotice, !showAccountLogin,
+              tutorialSteps == nil else { return }
         guard !sync.showOnboarding, sync.conflict == nil, patchNotes == nil, pendingPatchNotes == nil,
               playback.activeSession == nil, watcher.pendingOpenSeries == nil, !showStats else { return }
         showAccountNotice = true

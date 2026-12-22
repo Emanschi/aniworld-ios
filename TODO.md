@@ -175,6 +175,15 @@
 - [x] **31. Laden und Löschen umschaltbar: alle Folgen oder nur restliche bzw. gesehene**
   - Erledigt (2026-12-22): Ein kleiner Pfeil neben „laden“ und „löschen“ schaltet um, die Wahl wird gemerkt. Serienmenü und Downloads-Liste können ebenfalls nur Gesehenes löschen.
 
+- [x] **32. Bedienung aus Nutzersicht: Nachladen, neue Folgen, Einstellungen, Tutorial**
+  - Automatisch nachladen (Einstellungen → Downloads: pro Serie fragen / immer / aus, 1–10 Folgen): Gesehene werden gelöscht, die nächsten im WLAN geladen. Frage beim Laden mehrerer Folgen, Schalter im Menü der Serie.
+  - Markierung „Neue Folge“ am Cover der Favoriten, auch ohne Mitteilungen.
+  - „Nächste Folge“ am Ende einer Serie startet nicht mehr die letzte Folge neu.
+  - Downloads auf der Startseite, „i“ zur Serie in „Weiterschauen“, Haken in der Folgenliste des Players, deutsche Systemknöpfe.
+  - Einstellungen in Bereiche aufgeteilt, „Was ist neu“ mit Kurzfassung.
+  - Tutorial mit Übungsserie, überspringbar; nach späteren Updates nur neue Schritte.
+  - Auf dem Gerät noch prüfen: Nachladen im Hintergrund, Schalter im Serienmenü, deutsche Systemknöpfe.
+
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
   - Dagegen spricht: Die Beschreibungen auf aniworld.to sind deutsch, die Seite richtet sich an deutsche Nutzer. Erst angehen, wenn jemand danach fragt.
@@ -182,7 +191,7 @@
 
 ## Plan für die nächste Version (0.6.1)
 
-> Überwiegend Fehlerbehebungen aus der Durchsicht vom 2026-12-22. Der Code ist fertig (Punkte 10–29 und 31), es fehlen:
+> Überwiegend Fehlerbehebungen aus der Durchsicht vom 2026-12-22. Der Code ist fertig (Punkte 10–29, 31 und 32), es fehlen:
 
 1. **Test auf dem Gerät** mit einer Test-IPA: Chromecast (11, 13, 24), Sperrbildschirm (11, 14), Kontrollzentrum im Player (17), Anruf/Wecker (23), Download ↔ Stream (12), Widgets im getönten Stil (15), Mitteilung (29).
 2. **PR nach `dev`**, danach Release 0.6.1 nach Freigabe.

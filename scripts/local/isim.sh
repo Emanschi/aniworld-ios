@@ -33,7 +33,7 @@ case "${1:-}" in
     prefs=$WORK/isim/data/Containers/com.aniworldios.app/Library/Preferences
     mkdir -p "$prefs"
     [ -f "$prefs/com.aniworldios.app.plist" ] || python3 -c 'import plistlib, sys
-plistlib.dump({k: True for k in ("sync.onboardingDismissed", "downloads.folderPromptDismissed", "notice.aniworldAccount054.seen")}, open(sys.argv[1], "wb"))' "$prefs/com.aniworldios.app.plist"
+plistlib.dump({k: True for k in ("sync.onboardingDismissed", "downloads.folderPromptDismissed", "notice.aniworldAccount054.seen")} | {"tutorial.seenRevision": 999}, open(sys.argv[1], "wb"))' "$prefs/com.aniworldios.app.plist"
     # Test video (23 minutes), because isim can't open the hosters' HLS streams.
     [ -f "$WORK/isim/test.mp4" ] || isim 'cd /w; ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=5 -f lavfi -i sine=220 -t 1400 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -b:a 32k test.mp4'
     ;;

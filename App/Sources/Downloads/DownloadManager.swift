@@ -251,6 +251,8 @@ final class DownloadManager {
     @ObservationIgnored private let library: LibraryStore?
     @ObservationIgnored private let stats: WatchStatsStore?
     @ObservationIgnored private let network: NetworkStatus?
+    /// "Automatisch nachladen".
+    @ObservationIgnored let refill: DownloadRefill
     @ObservationIgnored private let sessionDelegate = DownloadSessionDelegate()
     @ObservationIgnored private var hlsSession: AVAssetDownloadURLSession?
     @ObservationIgnored private var fileSession: URLSession?
@@ -309,7 +311,9 @@ final class DownloadManager {
         self.library = library
         self.stats = stats
         self.network = network
+        refill = DownloadRefill(service: service, settings: settings, library: library)
         loadIndex()
+        refill.manager = self
         sessionDelegate.manager = self
         showFolderPrompt = !DownloadFolderBookmark.isStored
             && !UserDefaults.standard.bool(forKey: Self.folderPromptDismissedKey)
@@ -342,7 +346,11 @@ final class DownloadManager {
             }
         }
 
-        library?.onRemoteWatched = { [weak self] ids in self?.removeWatched(only: Set(ids)) }
+        library?.onRemoteWatched = { [weak self] ids in
+            self?.removeWatched(only: Set(ids))
+            for slug in Set(ids.compactMap { WatchedDownloads.slug(ofEpisode: $0) }) { self?.refill.refill(slug) }
+        }
+        library?.onWatched = { [weak self] slug in self?.refill.refill(slug) }
         removeWatched()
 
         Task { await self.restoreTasks() }
@@ -410,7 +418,7 @@ final class DownloadManager {
 
     /// `onlyOnWiFi`: the jobs wait for Wi-Fi even if "Nur im WLAN herunterladen" is off ("Später im WLAN laden").
     func download(series: SeriesSummary, episodes: [EpisodeRef], language: StreamLanguage?,
-                  onlyOnWiFi: Bool = false) {
+                  onlyOnWiFi: Bool = false, automatic: Bool = false) {
         let base = Date()
         var index = 0
         for episode in episodes {
@@ -430,6 +438,7 @@ final class DownloadManager {
         saveIndex()
         pump()
         if index > 0 { saveOfflineCover(series) }
+        if !automatic { refill.userStarted(series, episodes: episodes) }
     }
 
     func retry(_ id: String) {
@@ -454,6 +463,7 @@ final class DownloadManager {
         wifiOnlyTasks.remove(id)
         suspendedForWiFi.remove(id)
         let slug = jobs[id]?.series.slug
+        if slug != nil { refill.removed(id) }
         jobs[id] = nil
         cancelSessionTasks(id: id)
         saveIndex()
@@ -464,22 +474,32 @@ final class DownloadManager {
     /// Told by the player which episode it has open (nil = none). Deletes what had to wait for it.
     func setPlaying(_ id: String?) {
         guard playingEpisodeID != id else { return }
+        let previous = playingEpisodeID
         playingEpisodeID = id
         for waiting in deleteAfterPlayback where waiting != id {
             deleteAfterPlayback.remove(waiting)
             delete(waiting)
         }
+        if let slug = previous.flatMap({ WatchedDownloads.slug(ofEpisode: $0) }) { refill.refill(slug) }
+    }
+
+    /// Whether a watched episode of this series is deleted by itself.
+    func deletesWatched(seriesSlug: String) -> Bool {
+        settings.autoDeleteWatchedDownloads || refill.isActive(seriesSlug)
     }
 
     /// "Gesehene Folgen automatisch löschen" for episodes watched on another device. `only` limits it to
     /// the episodes a sync just changed; without it everything is checked (app start, setting switched on).
-    func removeWatched(only ids: Set<String>? = nil) {
-        guard settings.autoDeleteWatchedDownloads, let library else { return }
+    func removeWatched(only ids: Set<String>? = nil, seriesSlug: String? = nil) {
+        guard let library else { return }
         let progress = library.progressByEpisode
-        let waiting = jobs.values.filter { $0.status != .active }
+        func applies(_ slug: String) -> Bool {
+            (seriesSlug == nil || slug == seriesSlug) && deletesWatched(seriesSlug: slug)
+        }
+        let waiting = jobs.values.filter { $0.status != .active && applies($0.series.slug) }
             .map { WatchedDownloads.Item(id: $0.id, createdAt: $0.addedAt) }
         // A folder that is not reachable right now is left alone; the next start tries again.
-        let stored = records.filter { $0.inFolder != true || folderRoot != nil }
+        let stored = records.filter { ($0.inFolder != true || folderRoot != nil) && applies($0.series.slug) }
             .map { WatchedDownloads.Item(id: $0.id, createdAt: $0.createdAt) }
         func matches(_ id: String) -> Bool { ids?.contains(id) ?? true }
         for id in WatchedDownloads.removable(waiting, progress: progress, playing: playingEpisodeID) where matches(id) {
@@ -510,6 +530,7 @@ final class DownloadManager {
             try? FileManager.default.removeItem(at: DownloadPaths.absoluteURL(record.relativePath))
         }
         records.removeAll { $0.id == id }
+        refill.removed(id)
         saveIndex()
         removeOfflineCoverIfUnused(record.series.slug)
     }
@@ -537,7 +558,9 @@ final class DownloadManager {
         if !hasDownloads(seriesSlug: slug) { OfflineCoverStore.shared.remove(slug: slug) }
     }
 
+    /// Deleting everything also ends the refilling, otherwise the series would come straight back.
     func deleteAll(seriesSlug: String) {
+        refill.deactivate(seriesSlug)
         let activeJobIDs = jobs.values.filter { $0.series.slug == seriesSlug }.map { $0.id }
         for id in activeJobIDs { cancel(id) }
         let ids = records.filter { $0.series.slug == seriesSlug }.map { $0.id }
@@ -561,6 +584,7 @@ final class DownloadManager {
 
     /// Deletes all downloads of a specific season.
     func deleteSeason(seriesSlug: String, season: Int) {
+        if season > 0 { refill.deactivate(seriesSlug) }
         let activeJobIDs = jobs.values.filter { $0.series.slug == seriesSlug && $0.episode.season == season }.map { $0.id }
         for id in activeJobIDs { cancel(id) }
         let ids = records.filter { $0.series.slug == seriesSlug && $0.episode.season == season }.map { $0.id }
@@ -569,6 +593,7 @@ final class DownloadManager {
 
     /// Deletes all downloaded episodes across all series.
     func deleteAll() {
+        refill.deactivateAll()
         let activeJobIDs = Array(jobs.keys)
         for id in activeJobIDs { cancel(id) }
         for record in records { delete(record.id) }
