@@ -47,6 +47,17 @@ final class CastController {
     @ObservationIgnored private let keepAlive = SilentAudioKeepAlive()
     @ObservationIgnored private var mediaLoaded = false
     @ObservationIgnored private var pendingVolumeTask: Task<Void, Never>?
+    /// What plays on the TV, to load it again when the phone got a new address in the Wi-Fi.
+    private struct Media {
+        var stream: ResolvedStream
+        var title: String
+        var subtitle: String?
+        var imageURL: URL?
+        /// "http://<ip>:<port>" the TV was given.
+        var origin: String?
+    }
+    @ObservationIgnored private var media: Media?
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     /// True from choosing a device until casting ends.
     var isActive: Bool {
@@ -80,6 +91,8 @@ final class CastController {
         client.onMediaStatus = { [weak self] status in self?.mediaStatusChanged(status) }
         client.onNotice = { [weak self] text in self?.notice = text }
         client.onVolume = { [weak self] level, _ in self?.receiverVolumeChanged(level) }
+        client.onConnectionLost = { [weak self] in self?.isBuffering = true }
+        client.onReconnected = { [weak self] in self?.reloadIfAddressChanged() }
         client.onControlChannel = { [weak self] available in self?.usesCustomReceiver = available }
         self.client = client
         client.connect()
@@ -90,26 +103,41 @@ final class CastController {
     /// Sends another stream (e.g. the next episode) to the connected receiver.
     func load(stream: ResolvedStream, title: String, subtitle: String?, imageURL: URL?, startTime: Double) {
         guard let client else { return }
-        do {
-            try CastStreamProxy.shared.start()
-        } catch {
-            fail("Der Stream konnte nicht im WLAN bereitgestellt werden.")
-            return
-        }
-        guard let url = CastStreamProxy.shared.publicURL(for: stream.url, headers: stream.headers) else {
-            if stream.url.isFileURL && stream.url.pathExtension.lowercased() == "movpkg" {
-                // AVFoundation's HLS download packages are not plain files a receiver could read.
-                fail("Diese heruntergeladene Folge lässt sich nicht streamen. Lösch den Download, um sie online zu streamen.")
-            } else {
-                fail("Kein WLAN gefunden. iPhone und Fernseher müssen im selben WLAN sein.")
-            }
-            return
-        }
         mediaLoaded = false
         isBuffering = true
+        isPaused = false
         position = startTime
-        client.load(url: url, contentType: CastStreamProxy.contentType(for: stream.url), title: title,
-                    subtitle: subtitle, imageURL: imageURL, startTime: startTime, autoplay: true)
+        media = Media(stream: stream, title: title, subtitle: subtitle, imageURL: imageURL)
+        client.forgetMedia()
+        loadTask?.cancel()
+        loadTask = Task { [weak self] in
+            // Starting the server waits for the network stack, so not on the main thread.
+            let started = await Task.detached(priority: .userInitiated) {
+                (try? CastStreamProxy.shared.start()) != nil
+            }.value
+            guard let self, !Task.isCancelled, self.client === client else { return }
+            guard started else {
+                self.fail("Der Stream konnte nicht im WLAN bereitgestellt werden.")
+                return
+            }
+            guard let url = CastStreamProxy.shared.publicURL(for: stream.url, headers: stream.headers) else {
+                self.fail("Kein WLAN gefunden. iPhone und Fernseher müssen im selben WLAN sein.")
+                return
+            }
+            self.media?.origin = CastStreamProxy.shared.origin
+            client.load(url: url, contentType: CastStreamProxy.contentType(for: stream.url), title: title,
+                        subtitle: subtitle, imageURL: imageURL, startTime: startTime, autoplay: true)
+        }
+    }
+
+    /// The TV still has the old address of the phone after a Wi-Fi change: give it the new one and continue at
+    /// the same position. Returns false if the address is unchanged.
+    @discardableResult
+    private func reloadIfAddressChanged() -> Bool {
+        guard let media, let old = media.origin, CastStreamProxy.shared.origin != old else { return false }
+        load(stream: media.stream, title: media.title, subtitle: media.subtitle, imageURL: media.imageURL,
+             startTime: position)
+        return true
     }
 
     /// Stops playback on the receiver and ends the session.
@@ -232,6 +260,9 @@ final class CastController {
             isPaused = true
             isBuffering = false
         case "BUFFERING":
+            // The TV has the episode and loads it: that is no longer "connecting".
+            phase = .active
+            mediaLoaded = true
             isBuffering = true
         default:
             // IDLE: finished, failed or replaced by another sender.
@@ -242,6 +273,7 @@ final class CastController {
                 onFinished?()
                 return
             case "ERROR":
+                if reloadIfAddressChanged() { return }
                 fail("Der Fernseher konnte diesen Stream nicht abspielen. Versuch einen anderen Hoster.")
                 return
             case "CANCELLED", "INTERRUPTED":
@@ -279,9 +311,16 @@ final class CastController {
         client?.onNotice = nil
         client?.onVolume = nil
         client?.onControlChannel = nil
+        client?.onConnectionLost = nil
+        client?.onReconnected = nil
         client?.disconnect()
         client = nil
         keepAlive.stop()
+        loadTask?.cancel()
+        loadTask = nil
+        media = nil
+        // Nobody needs the server in the Wi-Fi any more.
+        CastStreamProxy.shared.stop()
         pendingVolumeTask?.cancel()
         pendingVolumeTask = nil
         usesCustomReceiver = false
@@ -312,7 +351,9 @@ final class SilentAudioKeepAlive {
         guard player == nil else { return }
         guard let p = try? AVAudioPlayer(data: Self.silentWAV()) else { return }
         p.numberOfLoops = -1
-        p.volume = 0
+        // The samples are silent. At volume 0 iOS may not treat the app as playing, and then the lock screen
+        // controls disappear.
+        p.volume = 1
         p.prepareToPlay()
         p.play()
         player = p

@@ -9,6 +9,7 @@ struct RootView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AniworldAuthStore.self) private var auth
     @Environment(DownloadManager.self) private var downloads
+    @Environment(SettingsStore.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("notice.aniworldAccount054.seen") private var accountNoticeSeen = false
     @State private var updates = AppUpdateChecker.shared
@@ -89,6 +90,17 @@ struct RootView: View {
             }
         } message: { (update: AppUpdate) in
             Text("AniWorld \(update.version) ist verfügbar (installiert: \(AppVersion.version)). Auf der Release-Seite findest du die IPA und die Anleitung zum Installieren.")
+        }
+        .alert("Hinweis", isPresented: Binding<Bool>(
+            get: { downloads.notice != nil || playback.notice != nil },
+            set: { shown in if !shown { downloads.notice = nil; playback.notice = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(downloads.notice ?? playback.notice ?? "")
+        }
+        .onChange(of: settings.autoDeleteWatchedDownloads) { _, on in
+            if on { downloads.removeWatched() }
         }
         .alert(
             "Bibliothek beschädigt",

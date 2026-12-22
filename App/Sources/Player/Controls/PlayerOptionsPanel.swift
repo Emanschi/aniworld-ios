@@ -36,9 +36,22 @@ struct PlayerOptionsPanel: View {
                             }
                         }
                     }
+                    if vm.hasDownload {
+                        sectionTitle("Quelle")
+                        PlayerChoiceRow(title: "Download abspielen", selected: vm.isOfflinePlayback) {
+                            vm.playFromDownload(true)
+                            onClose()
+                        }
+                        PlayerChoiceRow(title: "Online streamen", selected: !vm.isOfflinePlayback) {
+                            vm.playFromDownload(false)
+                            onClose()
+                        }
+                    }
                     if vm.availableLanguages.isEmpty && vm.availableHosters.isEmpty {
                         sectionTitle("Sprache & Hoster")
-                        Text("Für diese Folge gibt es keine Auswahl, z. B. weil sie als Download offline läuft.")
+                        Text(vm.isOfflinePlayback
+                             ? "Die Folge läuft als Download. Wähle „Online streamen“, um Sprache oder Hoster zu wechseln."
+                             : "Für diese Folge gibt es gerade keine Auswahl.")
                             .font(.system(.footnote, design: .rounded))
                             .foregroundStyle(Theme.textSecondary)
                             .padding(.horizontal, 4)

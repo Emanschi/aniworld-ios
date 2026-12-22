@@ -79,7 +79,9 @@ final class SettingsStore {
     }
     /// Gesehene Folgen nach dem Anschauen automatisch aus den Downloads löschen.
     var autoDeleteWatchedDownloads: Bool = false {
-        didSet { defaults.set(autoDeleteWatchedDownloads, forKey: Keys.autoDeleteWatchedDownloads) }
+        didSet {
+            defaults.set(autoDeleteWatchedDownloads, forKey: Keys.autoDeleteWatchedDownloads)
+        }
     }
     /// Downloads nur im WLAN durchführen, um mobiles Datenvolumen zu schonen.
     var downloadOnlyOnWiFi: Bool = true {

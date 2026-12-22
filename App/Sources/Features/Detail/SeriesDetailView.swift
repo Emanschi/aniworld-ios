@@ -473,12 +473,13 @@ struct SeriesDetailView: View {
                     }
                     Spacer()
                     // Offline the list holds only downloads, so there is nothing left to load.
-                    if !vm.isOffline {
+                    let missing = episodesToLoad(episodes)
+                    if !vm.isOffline && !missing.isEmpty {
                         Button {
-                            requestDownload(episodes.filter { !$0.isUpcoming })
+                            requestDownload(missing)
                             Haptics.impact()
                         } label: {
-                            Label(isFilmsSelected ? "Alle Filme laden" : "Ganze Staffel laden",
+                            Label(loadAllTitle(missing: missing, of: episodes),
                                   systemImage: "arrow.down.circle")
                                 .font(.subheadline.weight(.semibold))
                         }
@@ -503,6 +504,22 @@ struct SeriesDetailView: View {
             }
             .padding(.horizontal, Theme.screenPadding)
         }
+    }
+
+    /// Released episodes that were not watched yet and are not downloaded or waiting.
+    private func episodesToLoad(_ episodes: [EpisodeRef]) -> [EpisodeRef] {
+        WatchedDownloads.worthLoading(episodes, progress: library.progressByEpisode).filter {
+            switch downloads.state(for: $0.id) {
+            case .none, .failed: return true
+            default: return false
+            }
+        }
+    }
+
+    private func loadAllTitle(missing: [EpisodeRef], of episodes: [EpisodeRef]) -> String {
+        let complete = missing.count == episodes.filter { !$0.isUpcoming }.count
+        if isFilmsSelected { return complete ? "Alle Filme laden" : "Restliche Filme laden" }
+        return complete ? "Ganze Staffel laden" : "Restliche Folgen laden"
     }
 
     /// The films pseudo-season is number 0.

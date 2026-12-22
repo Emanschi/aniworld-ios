@@ -40,6 +40,8 @@ final class LibraryStore {
     /// Called (on the main actor) after every local change made through the public API.
     /// Not called for changes applied by `apply(merged:)`.
     @ObservationIgnored var onChange: (() -> Void)?
+    /// Called after a sync with the episodes that another device marked as watched.
+    @ObservationIgnored var onRemoteWatched: (([String]) -> Void)?
 
     @ObservationIgnored private let fileURL: URL?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
@@ -209,7 +211,7 @@ final class LibraryStore {
         guard position.isFinite, position >= 0 else { return }
         let duration = duration.isFinite && duration > 0 ? duration : 0
         let now = Date()
-        let finished = duration > 0 && (position / duration >= 0.9 || duration - position < 60)
+        let finished = EpisodeProgress.isFinished(position: position, duration: duration)
 
         var p = progressByEpisode[episode.id]
             ?? EpisodeProgress(position: 0, duration: 0, watched: false, updatedAt: now)
@@ -507,6 +509,9 @@ final class LibraryStore {
         history = merged.history
         historyTombstones = merged.historyTombstones
         historyClearedAt = merged.historyClearedAt
+        let newlyWatched = merged.progress.filter { id, p in
+            p.watched && progressByEpisode[id]?.watched != true
+        }.map { $0.key }
         progressByEpisode = merged.progress
         languageBySlug = merged.languages.mapValues { $0.language }
         languageTimes = merged.languages.mapValues { $0.updatedAt }
@@ -516,6 +521,7 @@ final class LibraryStore {
         introLengths = Dictionary(merged.introLengths.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         introLengthTombstones = merged.introLengthTombstones
         scheduleSave(notify: false)
+        if !newlyWatched.isEmpty { onRemoteWatched?(newlyWatched) }
     }
 
     // MARK: Helpers

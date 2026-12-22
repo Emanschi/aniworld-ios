@@ -143,6 +143,10 @@ final class CastClient {
     var onVolume: ((Double, Bool) -> Void)?
     /// Called when the running receiver app (un)registers the app's control namespace.
     var onControlChannel: ((Bool) -> Void)?
+    /// The connection broke while something was running; the client tries to join the session again.
+    var onConnectionLost: (() -> Void)?
+    /// Joined the running session again after a connection loss.
+    var onReconnected: (() -> Void)?
     let device: CastDiscovery.Device
 
     // Protocol constants
@@ -184,6 +188,17 @@ final class CastClient {
     /// App id that is (or is about to be) launched on the receiver.
     private var launchedAppID: String
     private var supportsControlChannel = false
+    /// 0 = normal connection; otherwise the number of attempts to get a lost session back.
+    private var reconnectAttempt = 0
+    private static let maxReconnects = 4
+    /// Commands given before the receiver reported a media session (play/pause and the latest seek).
+    private var pendingPlayState: String?
+    private var lastMediaSessionID: Int?
+    /// Session of the previous episode: its late status messages are ignored.
+    private var staleMediaSessionID: Int?
+    /// Set after joining again, until the receiver told what it plays.
+    private var awaitsRejoinStatus = false
+    private var pendingSeek: Double?
 
     /// - Parameter appID: custom receiver app id; empty means the Default Media Receiver.
     init(device: CastDiscovery.Device, appID: String) {
@@ -204,9 +219,13 @@ final class CastClient {
         case .idle, .failed:
             break
         }
+        reconnectAttempt = 0
         resetSession()
         setState(.connecting)
+        openConnection()
+    }
 
+    private func openConnection() {
         let tls = NWProtocolTLS.Options()
         // Cast receivers present self-signed certificates, so every certificate is accepted.
         sec_protocol_options_set_verify_block(
@@ -229,7 +248,7 @@ final class CastClient {
         conn.start(queue: .main)
         // `.waiting` is not fatal (e.g. while iOS asks for local network access), so give up only
         // if the socket is still not ready after a while.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self, weak conn] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reconnectAttempt > 0 ? 8 : 20)) { [weak self, weak conn] in
             MainActor.assumeIsolated {
                 guard let self, let conn, self.connection === conn, self.state == .connecting else { return }
                 self.fail("Gerät nicht erreichbar. Ist es im selben WLAN?")
@@ -263,15 +282,26 @@ final class CastClient {
         }
     }
 
+    /// Another episode is about to be loaded: commands and status of the old one no longer apply.
+    func forgetMedia() {
+        staleMediaSessionID = lastMediaSessionID
+        mediaSessionID = nil
+        pendingPlayState = nil
+        pendingSeek = nil
+    }
+
     func play() {
+        guard mediaSessionID != nil else { pendingPlayState = "PLAY"; return }
         sendMediaCommand("PLAY", extra: [:])
     }
 
     func pause() {
+        guard mediaSessionID != nil else { pendingPlayState = "PAUSE"; return }
         sendMediaCommand("PAUSE", extra: [:])
     }
 
     func seek(to seconds: Double) {
+        guard mediaSessionID != nil else { pendingSeek = seconds; return }
         sendMediaCommand("SEEK", extra: ["currentTime": max(0, seconds)])
     }
 
@@ -340,7 +370,13 @@ final class CastClient {
             setState(.connected)
             startTimer()
             if let conn = connection { receiveLoop(conn) }
-            launchReceiverApp()
+            if reconnectAttempt > 0, pendingLoad == nil {
+                // Join what is still running instead of starting the app again.
+                send(namespace: Self.receiverNS, destination: Self.receiverID,
+                     payload: ["type": "GET_STATUS", "requestId": nextRequestID()])
+            } else {
+                launchReceiverApp()
+            }
         case .waiting:
             break // retried by Network.framework; the timeout in connect() ends it
         case .failed(let error):
@@ -405,12 +441,32 @@ final class CastClient {
         }
     }
 
-    private func fail(_ message: String) {
+    private func fail(_ message: String, canReconnect: Bool = true) {
         guard state == .connecting || state == .connected else { return }
+        let hadSession = transportID != nil || reconnectAttempt > 0
         let conn = connection
         connection = nil
         conn?.cancel()
         stopTimer()
+        if canReconnect, hadSession, reconnectAttempt < Self.maxReconnects {
+            // Short Wi-Fi gap: the TV usually keeps playing, so try to get back to it.
+            let unsentLoad = pendingLoad
+            resetSession()
+            pendingLoad = unsentLoad
+            reconnectAttempt += 1
+            let attempt = reconnectAttempt
+            setState(.connecting)
+            onConnectionLost?()
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(attempt)) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.state == .connecting, self.connection == nil,
+                          self.reconnectAttempt == attempt else { return }
+                    self.openConnection()
+                }
+            }
+            return
+        }
+        reconnectAttempt = 0
         resetSession()
         setState(.failed(message))
     }
@@ -422,6 +478,11 @@ final class CastClient {
         mediaSessionID = nil
         lastDuration = nil
         pendingLoad = nil
+        pendingPlayState = nil
+        pendingSeek = nil
+        lastMediaSessionID = nil
+        staleMediaSessionID = nil
+        awaitsRejoinStatus = false
         setControlChannel(false)
     }
 
@@ -486,7 +547,7 @@ final class CastClient {
             }
         case Self.connectionNS:
             if type == "CLOSE" {
-                fail("Gerät hat die Verbindung beendet")
+                fail("Gerät hat die Verbindung beendet", canReconnect: false)
             }
         case Self.receiverNS:
             handleReceiver(type: type, json: json)
@@ -510,7 +571,10 @@ final class CastClient {
             guard let app,
                   let transport = app["transportId"] as? String,
                   let session = app["sessionId"] as? String else {
-                if transportID != nil {
+                // After a reconnect: nothing of ours is running any more.
+                let sessionGone = reconnectAttempt > 0 && transportID == nil && pendingLoad == nil
+                if transportID != nil || sessionGone {
+                    reconnectAttempt = 0
                     // The receiver app was closed (stop, remote control, other sender).
                     transportID = nil
                     sessionID = nil
@@ -532,9 +596,16 @@ final class CastClient {
                 transportID = transport
                 mediaSessionID = nil
                 send(namespace: Self.connectionNS, destination: transport, payload: ["type": "CONNECT"])
+                let rejoined = reconnectAttempt > 0
+                reconnectAttempt = 0
                 if let pending = pendingLoad {
                     pendingLoad = nil
                     sendLoad(pending)
+                } else if rejoined {
+                    awaitsRejoinStatus = true
+                    send(namespace: Self.mediaNS, destination: transport,
+                         payload: ["type": "GET_STATUS", "requestId": nextRequestID()])
+                    onReconnected?()
                 }
             }
         case "LAUNCH_ERROR":
@@ -554,9 +625,23 @@ final class CastClient {
     private func handleMedia(type: String, json: [String: Any]) {
         switch type {
         case "MEDIA_STATUS":
-            guard let entries = json["status"] as? [[String: Any]], let entry = entries.first else { return }
-            if let id = (entry["mediaSessionId"] as? NSNumber)?.intValue {
+            guard let entries = json["status"] as? [[String: Any]] else { return }
+            guard let entry = entries.first else {
+                if awaitsRejoinStatus {
+                    awaitsRejoinStatus = false
+                    onMediaStatus?(MediaStatus(playerState: "IDLE", currentTime: 0, duration: lastDuration,
+                                               idleReason: "CANCELLED"))
+                }
+                return
+            }
+            awaitsRejoinStatus = false
+            if let number = (entry["mediaSessionId"] as? NSNumber)?.intValue {
+                let id = Int(number)
+                if id == staleMediaSessionID { return }
+                lastMediaSessionID = id
+                let isNew = mediaSessionID == nil
                 mediaSessionID = id
+                if isNew, (entry["playerState"] as? String) != "IDLE" { sendPendingCommands() }
             }
             let media = entry["media"] as? [String: Any]
             if let duration = (media?["duration"] as? NSNumber)?.doubleValue, duration > 0 {
@@ -626,6 +711,14 @@ final class CastClient {
             destination: transportID,
             payload: ["type": "GET_STATUS", "requestId": nextRequestID()]
         )
+    }
+
+    private func sendPendingCommands() {
+        if let seconds = pendingSeek { pendingSeek = nil; seek(to: seconds) }
+        if let command = pendingPlayState {
+            pendingPlayState = nil
+            sendMediaCommand(command, extra: [:])
+        }
     }
 
     private func sendMediaCommand(_ type: String, extra: [String: Any]) {

@@ -75,12 +75,17 @@ struct AppEnvironment {
         let settings = SettingsStore()
         let network = NetworkStatus()
         let auth = AniworldAuthStore()
+        let downloads = DownloadManager(service: service, settings: settings, library: library,
+                                        stats: stats, network: network)
+        let playback = PlaybackCoordinator(service: service, library: library, settings: settings)
+        playback.downloadedEpisodes = { [weak downloads] slug in
+            downloads?.records.filter { $0.series.slug == slug }.map(\.episode) ?? []
+        }
         return AppEnvironment(
             service: service, library: library, settings: settings,
-            playback: PlaybackCoordinator(service: service, library: library, settings: settings),
+            playback: playback,
             sync: LibrarySyncService(library: library, stats: stats),
-            downloads: DownloadManager(service: service, settings: settings, library: library,
-                                     stats: stats, network: network),
+            downloads: downloads,
             watcher: EpisodeWatcher(service: service, library: library, settings: settings),
             stats: stats,
             widgets: WidgetSnapshotWriter(stats: stats, library: library),

@@ -9,6 +9,11 @@ struct EpisodeProgress: Codable, Hashable, Sendable {
     var updatedAt: Date
 
     var fraction: Double { duration > 0 ? min(max(position / duration, 0), 1) : 0 }
+
+    /// From here on an episode counts as watched: 90 % or less than a minute left.
+    static func isFinished(position: Double, duration: Double) -> Bool {
+        duration > 0 && (position / duration >= 0.9 || duration - position < 60)
+    }
 }
 
 /// One row of "Weiterschauen": the most recent episode of a series.

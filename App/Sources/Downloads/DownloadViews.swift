@@ -181,7 +181,7 @@ struct DownloadsView: View {
                         Text("Gesehene Folgen automatisch löschen")
                             .font(.subheadline)
                             .foregroundStyle(.white)
-                        Text("Löscht eine Folge, sobald du sie fast ganz gesehen und den Player verlassen hast")
+                        Text("Löscht eine Folge, sobald du sie gesehen und den Player verlassen hast – auch wenn du sie auf einem anderen Gerät geschaut hast")
                             .font(.caption)
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -216,7 +216,7 @@ struct DownloadsView: View {
                 Section {
                     ForEach(group.records) { record in
                         Button {
-                            play(record, in: group.records)
+                            play(record)
                         } label: {
                             recordRow(record)
                         }
@@ -339,11 +339,10 @@ struct DownloadsView: View {
         return parts.joined(separator: " · ")
     }
 
-    private func play(_ record: DownloadRecord, in records: [DownloadRecord]) {
-        let sameSeason: [EpisodeRef] = records
-            .filter { $0.episode.season == record.episode.season }
-            .map { $0.episode }
-        playback.play(series: record.series, episode: record.episode, seasonEpisodes: sameSeason,
+    private func play(_ record: DownloadRecord) {
+        // The player loads the season itself: only with the full list "next" doesn't skip episodes that are
+        // not downloaded.
+        playback.play(series: record.series, episode: record.episode,
                       language: record.language, fromStart: false)
     }
 }

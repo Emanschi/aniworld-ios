@@ -79,7 +79,10 @@ final class PlayerViewModel {
     /// Chromecast session; while active the local player stays paused and controls go to the TV.
     let cast = CastController()
     @ObservationIgnored private var currentStream: ResolvedStream?
-    @ObservationIgnored private var castStatusCount = 0
+    /// Device to cast to once the episode is loaded online (a downloaded HLS package can't be cast).
+    @ObservationIgnored private var pendingCastDevice: CastDiscovery.Device?
+    /// The user (or a broken download) asked for the online stream although a download exists.
+    private(set) var prefersStreaming = false
     @ObservationIgnored private var nextUpAnnouncedFor: String?
 
     // Internals
@@ -129,9 +132,8 @@ final class PlayerViewModel {
     @ObservationIgnored private var tickCount = 0
     /// Sum of `numberOfBytesTransferred` of the current item's access log at the last sample.
     @ObservationIgnored private var lastLoggedBytes: Int64 = 0
-    /// Watched fraction (0...1) of the current episode at the last progress save.
-    @ObservationIgnored private var lastWatchedFraction: Double = 0
-    private static let watchedThreshold = 0.9
+    /// The current episode was watched to the end in this session (same rule as the library).
+    @ObservationIgnored private var watchedThisSession = false
     @ObservationIgnored private var nextInfo: (EpisodeRef, [EpisodeRef])?
     @ObservationIgnored private var isShutdown = false
     @ObservationIgnored private var attached = false
@@ -240,6 +242,7 @@ final class PlayerViewModel {
 
     func start() {
         configureAudioSession()
+        downloads?.setPlaying(episode.id)
         beginLoad(startAt: initialSession.startAt, language: initialSession.language, excluding: [])
     }
 
@@ -270,6 +273,7 @@ final class PlayerViewModel {
         player.pause()
         player.replaceCurrentItem(with: nil)
         // The file is no longer in use: delete it now if it was watched.
+        downloads?.setPlaying(nil)
         deleteWatchedDownloadIfNeeded(episodeID: episode.id)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -378,8 +382,11 @@ final class PlayerViewModel {
 
     private func runLoad(gen: Int, startAt: Double?, language: StreamLanguage?, excluding: Set<String>) async {
         guard let service, let library, let settings else { return }
-        // Downloaded episodes play from disk, no hoster resolution needed.
-        if let local = downloads?.localStream(for: episode) {
+        // Downloaded episodes play from disk, no hoster resolution needed – unless streaming was chosen or
+        // the episode goes to the TV and is an HLS package, which only AVPlayer can read.
+        let forCast = cast.isActive || pendingCastDevice != nil
+        if !prefersStreaming, let local = downloads?.localStream(for: episode),
+           !(forCast && Self.isPackage(local)) {
             guard gen == generation else { return }
             availableLanguages = []
             availableHosters = []
@@ -436,6 +443,25 @@ final class PlayerViewModel {
         }
     }
 
+    // MARK: Download or stream
+
+    /// The current episode is downloaded and its file is available.
+    var hasDownload: Bool { downloads?.localURL(for: episode) != nil }
+
+    /// Switches the running episode between its download and the online stream; the position is kept.
+    func playFromDownload(_ useDownload: Bool) {
+        guard useDownload == !isOfflinePlayback else { return }
+        saveProgress()
+        prefersStreaming = !useDownload
+        triedHosters = []
+        autoFallbackUsed = false
+        beginLoad(startAt: resumePosition(), language: currentLanguage, excluding: [])
+    }
+
+    private static func isPackage(_ stream: ResolvedStream) -> Bool {
+        stream.url.isFileURL && stream.url.pathExtension.lowercased() == "movpkg"
+    }
+
     private static func uniqueNames(_ links: [HosterLink]) -> [String] {
         var seen = Set<String>()
         return links.map(\.name).filter { seen.insert($0).inserted }
@@ -465,7 +491,12 @@ final class PlayerViewModel {
         readyHandled = false
         pendingStart = start
         currentStream = stream
-        if cast.isActive { sendCurrentStreamToCast(start: start) }
+        if cast.isActive {
+            sendCurrentStreamToCast(start: start)
+        } else if let device = pendingCastDevice {
+            beginCast(to: device, stream: stream, start: start)
+        }
+        pendingCastDevice = nil
         currentHoster = stream.hoster
         currentLanguage = language
         position = start
@@ -602,6 +633,12 @@ final class PlayerViewModel {
     private func handlePlaybackFailure(message: String?, gen: Int) {
         guard gen == generation, !isShutdown else { return }
         let resume = readyForSaving ? currentSeconds() : pendingStart
+        if isOfflinePlayback, !prefersStreaming, network?.isOnline != false {
+            // Damaged download: continue with the online stream instead of stopping.
+            prefersStreaming = true
+            beginLoad(startAt: resume, language: currentLanguage, excluding: [])
+            return
+        }
         if !autoFallbackUsed, let hoster = currentHoster {
             autoFallbackUsed = true
             triedHosters.insert(hoster)
@@ -742,14 +779,17 @@ final class PlayerViewModel {
 
     private func updateNowPlaying() {
         guard !isShutdown, let nowPlaying else { return }
-        let subtitle = episode.title.isEmpty ? episode.code : "\(episode.code) – \(episode.title)"
+        var subtitle = episode.title.isEmpty ? episode.code : "\(episode.code) – \(episode.title)"
         // While casting, the lock screen / Control Center / AirPods follow the TV, not the paused local player.
         let casting = cast.isActive
-        let playing = casting ? (!cast.isPaused && cast.phase == .active) : player.timeControlStatus != .paused
+        if casting { subtitle = "Auf \(cast.deviceName) · \(subtitle)" }
+        let playing = casting ? !cast.isPaused : player.timeControlStatus != .paused
+        // The time stands still while loading, but the button stays on "pause".
+        let advancing = casting ? !cast.isBuffering : player.timeControlStatus == .playing
         nowPlaying.update(title: series.title, subtitle: subtitle, duration: duration,
                           elapsed: casting ? cast.position : position, rate: casting ? 1 : playbackRate,
-                          isPlaying: playing,
-                          hasNext: hasNext, coverURL: series.coverURL)
+                          isPlaying: playing, isAdvancing: advancing, hasNext: hasNext,
+                          covers: [OfflineCoverStore.shared.fileURL(for: series.slug), series.coverURL].compactMap { $0 })
     }
 
     // MARK: Progress
@@ -769,14 +809,14 @@ final class PlayerViewModel {
         library.updateProgress(series: series, episode: episode, language: currentLanguage,
                                position: min(pos, dur), duration: dur)
         // Only remembered here; a watched download is deleted when the user leaves the episode.
-        lastWatchedFraction = min(pos, dur) / dur
+        if EpisodeProgress.isFinished(position: min(pos, dur), duration: dur) { watchedThisSession = true }
     }
 
     /// Smart Downloads: deletes the download of the episode being left, if it was watched.
     /// Never called while the episode is playing.
     private func deleteWatchedDownloadIfNeeded(episodeID: String) {
         guard settings?.autoDeleteWatchedDownloads == true,
-              lastWatchedFraction >= Self.watchedThreshold,
+              watchedThisSession,
               let downloads, downloads.state(for: episodeID) == .downloaded else { return }
         downloads.delete(episodeID)
     }
@@ -794,6 +834,10 @@ final class PlayerViewModel {
             let ordered = fetched.sorted { $0.number < $1.number }
             seasonEpisodes = ordered
             coordinator.activeSession?.seasonEpisodes = ordered
+        }
+        // No connection: at least show the downloaded episodes of the season.
+        if seasonEpisodes.isEmpty, let stored = coordinator.downloadedEpisodes?(series.slug) {
+            seasonEpisodes = stored.filter { $0.season == episode.season }.sorted { $0.number < $1.number }
         }
         let result = await coordinator.nextEpisode(after: episode, in: series, seasonEpisodes: seasonEpisodes)
         guard key == episode.id, !isShutdown else { return }
@@ -831,6 +875,7 @@ final class PlayerViewModel {
         let nearEnd = duration > 0 && (position / duration >= 0.75 || duration - position < 240)
         if finished || nearEnd {
             library.setWatched(true, episode: episode, series: series)
+            watchedThisSession = true
         }
         switchEpisode(to: next, episodes: episodes, startAt: 0)
     }
@@ -859,8 +904,10 @@ final class PlayerViewModel {
         countdownTask?.cancel()
         countdown = nil
         saveProgress()
-        deleteWatchedDownloadIfNeeded(episodeID: episode.id)
-        lastWatchedFraction = 0
+        let previousID = episode.id
+        downloads?.setPlaying(next.id)
+        deleteWatchedDownloadIfNeeded(episodeID: previousID)
+        watchedThisSession = false
 
         episode = next
         seasonEpisodes = episodes
@@ -869,6 +916,7 @@ final class PlayerViewModel {
         triedHosters = []
         autoFallbackUsed = false
         hasAutoPromptedVerification = false
+        prefersStreaming = false
         verificationRequest = nil
         isVerificationRequired = false
         position = 0
@@ -1111,6 +1159,7 @@ final class PlayerViewModel {
         position = target
         if cast.isActive {
             cast.seek(to: target)
+            updateNowPlaying()
             completion?()
             return
         }
@@ -1190,10 +1239,20 @@ final class PlayerViewModel {
 
     func startCasting(to device: CastDiscovery.Device) {
         guard let stream = currentStream, !isShutdown else { return }
-        let start = currentSeconds()
+        let start = resumePosition()
         player.pause()
         if pip.isActive { pip.stop() }
-        castStatusCount = 0
+        if Self.isPackage(stream) {
+            // Load the episode online first; `attach` then starts the TV at the same position.
+            saveProgress()
+            pendingCastDevice = device
+            beginLoad(startAt: start, language: currentLanguage, excluding: [])
+            return
+        }
+        beginCast(to: device, stream: stream, start: start)
+    }
+
+    private func beginCast(to device: CastDiscovery.Device, stream: ResolvedStream, start: Double) {
         cast.begin(device: device, stream: stream, title: series.title, subtitle: castSubtitle,
                    imageURL: series.coverURL, startTime: start,
                    receiverAppID: settings?.castReceiverAppID ?? "")
@@ -1210,7 +1269,6 @@ final class PlayerViewModel {
 
     private func sendCurrentStreamToCast(start: Double) {
         guard let stream = currentStream else { return }
-        castStatusCount = 0
         cast.load(stream: stream, title: series.title, subtitle: castSubtitle, imageURL: series.coverURL,
                   startTime: start)
     }
@@ -1223,8 +1281,7 @@ final class PlayerViewModel {
         isPaused = cast.isPaused
         // Skip pill, recorder, progress saving and next-up hint run through the shared tick.
         tick(.zero, fromCast: true)
-        castStatusCount += 1
-        if castStatusCount % 2 == 0 { updateNowPlaying() }
+        updateNowPlaying()
     }
 
     private func castDidFinish() {
@@ -1294,6 +1351,7 @@ final class PlayerViewModel {
         if cast.isActive {
             isScrubbing = false
             cast.seek(to: target)
+            updateNowPlaying()
             return
         }
         resetProgressTracking()

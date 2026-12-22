@@ -271,6 +271,14 @@ final class DownloadManager {
     /// progress and are resumed when Wi-Fi returns (or the setting is switched off).
     private(set) var suspendedForWiFi: Set<String> = []
 
+    /// Short message for the user (not enough space, folder not reachable …), shown as an alert.
+    var notice: String?
+    /// Episode the player has open. Its file is never deleted while it is in use.
+    @ObservationIgnored private(set) var playingEpisodeID: String?
+    @ObservationIgnored private var deleteAfterPlayback: Set<String> = []
+    /// Below this no new download is started.
+    private static let minimumFreeBytes: Int64 = 500_000_000
+
     // MARK: Download folder state
 
     /// Whether the user-picked download folder is usable right now.
@@ -333,6 +341,9 @@ final class DownloadManager {
                 self?.networkChanged()
             }
         }
+
+        library?.onRemoteWatched = { [weak self] ids in self?.removeWatched(only: Set(ids)) }
+        removeWatched()
 
         Task { await self.restoreTasks() }
         // Pick up downloads that are already in the folder (e.g. after a reinstall).
@@ -450,12 +461,50 @@ final class DownloadManager {
         if let slug { removeOfflineCoverIfUnused(slug) }
     }
 
+    /// Told by the player which episode it has open (nil = none). Deletes what had to wait for it.
+    func setPlaying(_ id: String?) {
+        guard playingEpisodeID != id else { return }
+        playingEpisodeID = id
+        for waiting in deleteAfterPlayback where waiting != id {
+            deleteAfterPlayback.remove(waiting)
+            delete(waiting)
+        }
+    }
+
+    /// "Gesehene Folgen automatisch löschen" for episodes watched on another device. `only` limits it to
+    /// the episodes a sync just changed; without it everything is checked (app start, setting switched on).
+    func removeWatched(only ids: Set<String>? = nil) {
+        guard settings.autoDeleteWatchedDownloads, let library else { return }
+        let progress = library.progressByEpisode
+        let waiting = jobs.values.filter { $0.status != .active }
+            .map { WatchedDownloads.Item(id: $0.id, createdAt: $0.addedAt) }
+        // A folder that is not reachable right now is left alone; the next start tries again.
+        let stored = records.filter { $0.inFolder != true || folderRoot != nil }
+            .map { WatchedDownloads.Item(id: $0.id, createdAt: $0.createdAt) }
+        func matches(_ id: String) -> Bool { ids?.contains(id) ?? true }
+        for id in WatchedDownloads.removable(waiting, progress: progress, playing: playingEpisodeID) where matches(id) {
+            cancel(id)
+        }
+        for id in WatchedDownloads.removable(stored, progress: progress, playing: playingEpisodeID) where matches(id) {
+            delete(id)
+        }
+    }
+
     /// Deletes a finished download from disk.
     func delete(_ id: String) {
         if jobs[id] != nil { cancel(id) }
         guard let record = records.first(where: { $0.id == id }) else { return }
+        if id == playingEpisodeID {
+            deleteAfterPlayback.insert(id)
+            notice = "Die Folge läuft gerade. Der Download wird gelöscht, sobald du sie beendest."
+            return
+        }
         if record.inFolder == true {
-            if let root = folderRoot { DownloadFolderIO.removeFiles(of: record, root: root) }
+            guard let root = folderRoot else {
+                notice = "Der Download-Ordner ist gerade nicht erreichbar, deshalb wurde nichts gelöscht. Wähle ihn in den Einstellungen erneut."
+                return
+            }
+            DownloadFolderIO.removeFiles(of: record, root: root)
             folderChangeCounter += 1
         } else {
             try? FileManager.default.removeItem(at: DownloadPaths.absoluteURL(record.relativePath))
@@ -606,11 +655,31 @@ final class DownloadManager {
             $0.status == .queued && !cancelling.contains($0.id) && !isHeldForWiFi($0)
         }
             .sorted { $0.addedAt < $1.addedAt }
+        if running < Self.maxConcurrent, !queued.isEmpty, let free = Self.freeBytes(), free < Self.minimumFreeBytes {
+            for job in queued {
+                var failed = job
+                failed.status = .failed
+                failed.errorMessage = "Zu wenig Speicherplatz"
+                jobs[job.id] = failed
+            }
+            saveIndex()
+            notice = "Auf dem Gerät sind nur noch \(DownloadFormat.bytes(free)) frei. Schaffe Platz und starte die Downloads dann erneut."
+            return
+        }
         for job in queued {
             if running >= Self.maxConcurrent { break }
             start(job.id)
             running += 1
         }
+    }
+
+    /// Free space for downloads, nil if unknown.
+    private static func freeBytes() -> Int64? {
+        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
+        guard let values = try? DownloadPaths.directory.resourceValues(forKeys: keys) else { return nil }
+        // Includes what iOS can clear on demand; 0 means iOS could not tell.
+        if let important = values.volumeAvailableCapacityForImportantUsage, important > 0 { return important }
+        return values.volumeAvailableCapacity.map { Int64($0) }
     }
 
     private func start(_ id: String) {
