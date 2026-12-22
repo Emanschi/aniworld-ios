@@ -38,7 +38,7 @@ go to `$ANIWORLD_LOCAL` (default `~/.cache/aniworld-local`), nothing into the re
 2. **Click through (isim):** `scripts/local/isim.sh setup` once, then
    - `scripts/local/isim.sh build` (seconds; working tree including uncommitted changes)
    - `scripts/local/isim.sh ui iphonese "wait 6; taptext Overgeared; wait 5; shot /w/out/a.png"`; commands are
-     `wait N`, `taptext <exact text>`, `drag x1 y1 x2 y2` (points), `shot <file>`, `dump views <file>`. A wrong
+     `wait N`, `taptext <exact text>`, `tap x y` (points; needed for menu items and icons), `drag x1 y1 x2 y2` (points), `shot <file>`, `dump views <file>`. A wrong
      command or missing text stops the script or does nothing, so always look at the screenshots.
      Devices: `iphonese`, `iphone15`, `iphone15promax`, `ipadair11`.
    - `scripts/local/isim.sh preview contM iphonese` for a `#Preview`; the widget previews are in

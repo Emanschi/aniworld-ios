@@ -23,6 +23,14 @@ enum WatchedDownloads {
         episodes.filter { !$0.isUpcoming && progress[$0.id]?.watched != true }
     }
 
+    /// Every released episode, watched or not ("Alle Folgen laden").
+    static func released(_ episodes: [EpisodeRef]) -> [EpisodeRef] { episodes.filter { !$0.isUpcoming } }
+
+    /// Downloads the user may delete by hand as "gesehen": watched at any time, also before they were loaded.
+    static func watched(_ ids: [String], progress: [String: EpisodeProgress]) -> [String] {
+        ids.filter { progress[$0]?.watched == true }
+    }
+
     /// Next episode when only the downloads are known (no connection): the directly following one, never one
     /// after a gap, because the missing episode would be skipped unnoticed.
     static func next(after current: EpisodeRef, downloaded: [EpisodeRef]) -> EpisodeRef? {

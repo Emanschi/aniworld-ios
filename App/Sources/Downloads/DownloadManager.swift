@@ -544,6 +544,21 @@ final class DownloadManager {
         for id in ids { delete(id) }
     }
 
+    /// Finished downloads of a series and season (nil = all), optionally only the watched ones.
+    func finished(seriesSlug: String? = nil, season: Int? = nil, watchedOnly: Bool = false) -> [DownloadRecord] {
+        let found = records.filter {
+            (seriesSlug == nil || $0.series.slug == seriesSlug) && (season == nil || $0.episode.season == season)
+        }
+        guard watchedOnly else { return found }
+        let watched = Set(WatchedDownloads.watched(found.map(\.id), progress: library?.progressByEpisode ?? [:]))
+        return found.filter { watched.contains($0.id) }
+    }
+
+    /// "Gesehene löschen" by hand. Waiting and running downloads stay: they were started on purpose.
+    func deleteWatched(seriesSlug: String? = nil, season: Int? = nil) {
+        for record in finished(seriesSlug: seriesSlug, season: season, watchedOnly: true) { delete(record.id) }
+    }
+
     /// Deletes all downloads of a specific season.
     func deleteSeason(seriesSlug: String, season: Int) {
         let activeJobIDs = jobs.values.filter { $0.series.slug == seriesSlug && $0.episode.season == season }.map { $0.id }

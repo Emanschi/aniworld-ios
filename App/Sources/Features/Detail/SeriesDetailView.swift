@@ -15,10 +15,18 @@ struct SeriesDetailView: View {
     /// Episodes waiting for the "Über mobile Daten laden?" decision.
     @State private var cellularDownloadEpisodes: [EpisodeRef] = []
     @State private var wifiOnlyHintShown = false
-    @State private var confirmDeleteSeason = false
-    @State private var confirmDeleteSeries = false
+    @State private var deletePrompt: DeletePrompt?
+    /// Last choice of the switches next to "laden" and "löschen", the same for all series.
+    @AppStorage("downloads.loadWatchedToo") private var loadWatchedToo = false
+    @AppStorage("downloads.deleteWatchedOnly") private var deleteWatchedOnly = false
     @State private var resetPrompt: ResetScope?
     @State private var markAllFailed = false
+
+    /// What "löschen" applies to; `season` nil = the whole series.
+    private struct DeletePrompt {
+        var season: Int?
+        var watchedOnly: Bool
+    }
 
     /// What "Fortschritt zurücksetzen" applies to.
     private enum ResetScope: Equatable {
@@ -75,30 +83,17 @@ struct SeriesDetailView: View {
             Text("Die Serie wurde nicht als gesehen markiert. Prüfe deine Verbindung und versuche es erneut.")
         }
         .confirmationDialog(
-            "Alle Downloads von „\(displaySummary.title)“ löschen?",
-            isPresented: $confirmDeleteSeries,
-            titleVisibility: .visible
-        ) {
-            Button("Alle Downloads löschen", role: .destructive) {
-                downloads.deleteAll(seriesSlug: displaySummary.slug)
-                Haptics.success()
+            deletePromptTitle,
+            isPresented: Binding<Bool>(get: { deletePrompt != nil }, set: { if !$0 { deletePrompt = nil } }),
+            titleVisibility: .visible,
+            presenting: deletePrompt
+        ) { prompt in
+            Button(prompt.watchedOnly ? "Gesehene löschen" : "Alle löschen", role: .destructive) {
+                deleteDownloads(prompt)
             }
             Button("Abbrechen", role: .cancel) {}
-        }
-        .confirmationDialog(
-            isFilmsSelected
-                ? "Alle heruntergeladenen Filme dieser Serie löschen?"
-                : "Alle Downloads dieser Staffel löschen?",
-            isPresented: $confirmDeleteSeason,
-            titleVisibility: .visible
-        ) {
-            Button(isFilmsSelected ? "Filme löschen" : "Staffel löschen", role: .destructive) {
-                if let season = vm.selectedSeason {
-                    downloads.deleteSeason(seriesSlug: displaySummary.slug, season: season)
-                    Haptics.success()
-                }
-            }
-            Button("Abbrechen", role: .cancel) {}
+        } message: { prompt in
+            Text(DownloadFormat.deletion(of: finished(for: prompt)))
         }
         .confirmationDialog(
             resetPromptTitle,
@@ -478,31 +473,9 @@ struct SeriesDetailView: View {
                 if vm.isOffline {
                     offlineBanner
                 }
-                HStack {
-                    if downloads.hasDownloads(in: episodes) {
-                        Button(role: .destructive) {
-                            confirmDeleteSeason = true
-                        } label: {
-                            Label(isFilmsSelected ? "Filme löschen" : "Staffel löschen",
-                                  systemImage: "trash")
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        .tint(Color.red)
-                    }
-                    Spacer()
-                    // Offline the list holds only downloads, so there is nothing left to load.
-                    let missing = episodesToLoad(episodes)
-                    if !vm.isOffline && !missing.isEmpty {
-                        Button {
-                            requestDownload(missing)
-                            Haptics.impact()
-                        } label: {
-                            Label(loadAllTitle(missing: missing, of: episodes),
-                                  systemImage: "arrow.down.circle")
-                                .font(.subheadline.weight(.semibold))
-                        }
-                        .tint(Theme.accent)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    downloadActions(episodes, short: false)
+                    downloadActions(episodes, short: true)
                 }
                 LazyVStack(spacing: 10) {
                     ForEach(episodes) { episode in
@@ -524,9 +497,62 @@ struct SeriesDetailView: View {
         }
     }
 
-    /// Released episodes that were not watched yet and are not downloaded or waiting.
-    private func episodesToLoad(_ episodes: [EpisodeRef]) -> [EpisodeRef] {
-        WatchedDownloads.worthLoading(episodes, progress: library.progressByEpisode).filter {
+    /// "löschen" and "laden" above the episodes. Where watched and unwatched episodes differ, a switch next to
+    /// the button chooses between all and only these.
+    private func downloadActions(_ episodes: [EpisodeRef], short: Bool) -> some View {
+        HStack(spacing: 8) {
+            if downloads.hasDownloads(in: episodes) { deleteButton(short: short) }
+            Spacer(minLength: 0)
+            // Offline the list holds only downloads, so there is nothing left to load.
+            if !vm.isOffline { loadButton(episodes, short: short) }
+        }
+    }
+
+    private func deleteButton(short: Bool) -> some View {
+        let season = vm.selectedSeason
+        let all = downloads.finished(seriesSlug: displaySummary.slug, season: season).count
+        let watched = downloads.finished(seriesSlug: displaySummary.slug, season: season, watchedOnly: true).count
+        let canSwitch = watched > 0 && watched < all
+        let watchedOnly = canSwitch && deleteWatchedOnly
+        return SwitchableButton(
+            title: actionTitle(watchedOnly ? "Gesehene" : "Alle", "löschen", short: short),
+            systemImage: "trash", tint: .red,
+            options: canSwitch ? ["Alle (\(all))", "Nur gesehene (\(watched))"] : [],
+            selection: Binding<Int>(get: { deleteWatchedOnly ? 1 : 0 }, set: { deleteWatchedOnly = $0 == 1 })
+        ) {
+            deletePrompt = DeletePrompt(season: season, watchedOnly: watchedOnly)
+        }
+    }
+
+    @ViewBuilder
+    private func loadButton(_ episodes: [EpisodeRef], short: Bool) -> some View {
+        let released = WatchedDownloads.released(episodes)
+        let all = notDownloaded(released)
+        let unwatched = notDownloaded(WatchedDownloads.worthLoading(episodes, progress: library.progressByEpisode))
+        let canSwitch = !unwatched.isEmpty && unwatched.count < all.count
+        let loadAll = unwatched.isEmpty || (canSwitch && loadWatchedToo)
+        let isRest = !loadAll && unwatched.count < released.count
+        if !all.isEmpty {
+            SwitchableButton(
+                title: actionTitle(isRest ? "Restliche" : "Alle", "laden", short: short),
+                systemImage: "arrow.down.circle", tint: Theme.accent,
+                options: canSwitch ? ["Nur ungesehene (\(unwatched.count))", "Alle (\(all.count))"] : [],
+                selection: Binding<Int>(get: { loadWatchedToo ? 1 : 0 }, set: { loadWatchedToo = $0 == 1 })
+            ) {
+                requestDownload(loadAll ? all : unwatched)
+                Haptics.impact()
+            }
+        }
+    }
+
+    /// "Restliche Folgen laden", or "Restliche laden" where space is short.
+    private func actionTitle(_ which: String, _ verb: String, short: Bool) -> String {
+        short ? "\(which) \(verb)" : "\(which) \(isFilmsSelected ? "Filme" : "Folgen") \(verb)"
+    }
+
+    /// Episodes that are neither downloaded nor waiting.
+    private func notDownloaded(_ episodes: [EpisodeRef]) -> [EpisodeRef] {
+        episodes.filter {
             switch downloads.state(for: $0.id) {
             case .none, .failed: return true
             default: return false
@@ -534,10 +560,30 @@ struct SeriesDetailView: View {
         }
     }
 
-    private func loadAllTitle(missing: [EpisodeRef], of episodes: [EpisodeRef]) -> String {
-        let complete = missing.count == episodes.filter { !$0.isUpcoming }.count
-        if isFilmsSelected { return complete ? "Alle Filme laden" : "Restliche Filme laden" }
-        return complete ? "Ganze Staffel laden" : "Restliche Folgen laden"
+    private func finished(for prompt: DeletePrompt) -> [DownloadRecord] {
+        downloads.finished(seriesSlug: displaySummary.slug, season: prompt.season, watchedOnly: prompt.watchedOnly)
+    }
+
+    private var deletePromptTitle: String {
+        guard let prompt = deletePrompt else { return "Downloads löschen?" }
+        let which = prompt.watchedOnly ? "Gesehene" : "Alle"
+        switch prompt.season {
+        case .some(0): return "\(which) heruntergeladenen Filme löschen?"
+        case .some(let season): return "\(which) Downloads von Staffel \(season) löschen?"
+        case .none: return "\(which) Downloads von „\(displaySummary.title)“ löschen?"
+        }
+    }
+
+    private func deleteDownloads(_ prompt: DeletePrompt) {
+        let slug = displaySummary.slug
+        if prompt.watchedOnly {
+            downloads.deleteWatched(seriesSlug: slug, season: prompt.season)
+        } else if let season = prompt.season {
+            downloads.deleteSeason(seriesSlug: slug, season: season)
+        } else {
+            downloads.deleteAll(seriesSlug: slug)
+        }
+        Haptics.success()
     }
 
     /// The films pseudo-season is number 0.
@@ -681,9 +727,16 @@ struct SeriesDetailView: View {
                             Label("Gesamten Fortschritt zurücksetzen", systemImage: "arrow.counterclockwise.circle")
                         }
                     }
+                    if !downloads.finished(seriesSlug: slug, watchedOnly: true).isEmpty {
+                        Button(role: .destructive) {
+                            deletePrompt = DeletePrompt(season: nil, watchedOnly: true)
+                        } label: {
+                            Label("Gesehene Downloads dieser Serie löschen", systemImage: "eye")
+                        }
+                    }
                     if hasDownloads {
                         Button(role: .destructive) {
-                            confirmDeleteSeries = true
+                            deletePrompt = DeletePrompt(season: nil, watchedOnly: false)
                         } label: {
                             Label("Alle Downloads dieser Serie löschen", systemImage: "trash")
                         }
@@ -715,6 +768,44 @@ struct SeriesDetailView: View {
                 library.setPreferredLanguage(newValue, seriesSlug: series.slug)
             }
         )
+    }
+}
+
+// MARK: Button with a switch
+
+/// Text button with a small menu beside it that switches what the button does.
+struct SwitchableButton: View {
+    let title: String
+    let systemImage: String
+    let tint: Color
+    /// Empty = nothing to choose, only the button.
+    let options: [String]
+    @Binding var selection: Int
+    let action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: action) {
+                Label(title, systemImage: systemImage)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .frame(minHeight: 36)
+            }
+            if !options.isEmpty {
+                Menu {
+                    Picker("Auswahl", selection: $selection) {
+                        ForEach(options.indices, id: \.self) { Text(options[$0]).tag($0) }
+                    }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.bold))
+                        .frame(width: 32, height: 36)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Auswahl ändern: \(title)")
+            }
+        }
+        .tint(tint)
     }
 }
 

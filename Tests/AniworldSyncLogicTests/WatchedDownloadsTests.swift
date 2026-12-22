@@ -27,6 +27,11 @@ final class WatchedDownloadsTests: XCTestCase {
         XCTAssertEqual(result.map(\.number), [2, 3])
     }
 
+    func testManualDeleteFindsWatchedRegardlessOfDate() {
+        let progress = [ep(1, 1).id: watched(-99), ep(1, 2).id: watched(0, false)]
+        XCTAssertEqual(WatchedDownloads.watched((1...3).map { ep(1, $0).id }, progress: progress), [ep(1, 1).id])
+    }
+
     func testOfflineNextNeverSkipsAGap() {
         XCTAssertEqual(WatchedDownloads.next(after: ep(1, 1), downloaded: [ep(1, 1), ep(1, 2)])?.number, 2)
         XCTAssertNil(WatchedDownloads.next(after: ep(1, 1), downloaded: [ep(1, 1), ep(1, 3)]))

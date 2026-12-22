@@ -38,8 +38,8 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
   auch für scheinbar kleine Änderungen (Trigger, Runner, Action-Versionen, Caching). Erst fragen, dann
   ändern.
 - Eine IPA wird **nur für Releases** gebaut: ein Tag `vX.Y.Z` auf einem Commit von `main`. Pushes auf
-  `main`, `dev`, Feature-Branches und Pull Requests starten nichts (GitHub-Actions-Minuten sparen,
-  privates Repo, macOS = 10x). Ein manueller Start (*Run workflow*) baut nur eine Test-IPA als Artefakt,
+  `main`, `dev`, Feature-Branches und Pull Requests starten nichts; geprüft wird vorher lokal (siehe
+  „Arbeitsteilung lokal / GitHub“). Ein manueller Start (*Run workflow*) baut nur eine Test-IPA als Artefakt,
   ohne Release; vorher den User fragen.
 - Keine neuen Workflows anlegen und keine CI-Läufe auf anderen Branches aktivieren.
 
@@ -100,7 +100,13 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
   mechanische Hilfsarbeiten nutzen. Parallel arbeitende Agents bekommen eigene Worktrees und nur
   getrennte Dateien; ihre Ergebnisse landen im Feature-Branch der Aufgabe, nicht direkt auf `dev`.
 - `AniworldKit` lokal mit `swift build` / `swift test` prüfen. UI-Code mit gut bekannten iOS-17-APIs schreiben.
-- **App lokal bauen und durchtippen (vor jedem PR mit Änderungen an der App):** `scripts/local/isim.sh` für
-  Bedienung und Screenshots, `scripts/local/xtool.sh build` zum Kompilieren mit Apples SDK. Anleitung und Grenzen
-  in [CONTRIBUTING-AGENTS.md](CONTRIBUTING-AGENTS.md). Ehrlich angeben, was nur lokal und was auf dem Gerät
-  getestet ist. Releases baut weiterhin nur GitHub.
+- **Arbeitsteilung lokal / GitHub (Pflicht): lokal prüfen, GitHub veröffentlicht.**
+  1. *Beim Entwickeln:* `scripts/local/isim.sh` zum Bedienen und für Screenshots, `swift test` für die Logik.
+  2. *Vor jedem PR mit Änderungen an der App:* `scripts/local/xtool.sh build` (rund 3 Minuten). Es kompiliert mit
+     Apples SDK und findet Fehler, die isim durchlässt. Schlägt es fehl, gibt es keinen PR.
+  3. *Release:* nur GitHub, über den Tag auf `main`. Lokale IPAs nie veröffentlichen: xtool ist eine Beta, und in
+     der Signatur fehlt die App Group (Widgets können leer bleiben).
+  4. Einen manuellen Testbuild auf GitHub nur vorschlagen, wenn etwas an der Signatur oder an Widgets auf dem Gerät
+     geprüft werden muss; vorher den User fragen.
+  Anleitung und Grenzen in [CONTRIBUTING-AGENTS.md](CONTRIBUTING-AGENTS.md). Ehrlich angeben, was nur lokal und was
+  auf dem Gerät getestet ist.

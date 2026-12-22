@@ -558,7 +558,7 @@ private struct DownloadsSettingsSection: View {
             }
 
             if !downloads.records.isEmpty {
-                Button("Alle Downloads löschen", role: .destructive) {
+                Button("Downloads löschen", role: .destructive) {
                     confirmDeleteAll = true
                 }
             }
@@ -567,8 +567,12 @@ private struct DownloadsSettingsSection: View {
         } footer: {
             Text("Kodiert heruntergeladene MP4-Dateien nach dem Download auf dem Gerät neu, um Speicher zu sparen. „Hoch“ nutzt HEVC in Originalauflösung, die kleineren Stufen verkleinern auf 720p bzw. 480p. Wie viel das spart, hängt vom Video ab; wird die Datei nicht kleiner, bleibt das Original. HLS-Downloads werden nicht komprimiert.")
         }
-        .confirmationDialog("Alle Downloads löschen?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
-            Button("Alle Downloads löschen", role: .destructive) {
+        .confirmationDialog("Downloads löschen?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+            let watched = downloads.finished(watchedOnly: true).count
+            if watched > 0 {
+                Button("Nur gesehene löschen (\(watched))", role: .destructive) { downloads.deleteWatched() }
+            }
+            Button("Alle löschen (\(downloads.records.count))", role: .destructive) {
                 downloads.deleteAll()
             }
             Button("Abbrechen", role: .cancel) {}

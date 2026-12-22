@@ -107,4 +107,11 @@ enum DownloadFormat {
     static func bytes(_ value: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
+
+    /// What deleting these downloads does, for the confirmation.
+    static func deletion(of records: [DownloadRecord]) -> String {
+        guard !records.isEmpty else { return "Laufende Downloads werden abgebrochen." }
+        let size = bytes(records.reduce(Int64(0)) { $0 + $1.sizeBytes })
+        return "\(records.count == 1 ? "1 Download" : "\(records.count) Downloads"), \(size) werden frei. Dein Fortschritt bleibt erhalten."
+    }
 }

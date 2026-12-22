@@ -172,6 +172,9 @@
   - Erledigt (2026-12-22) mit Tests, Mitteilung noch nicht auf dem Gerät getestet: optional, 1 Tag vorher (bis zu 7 einstellbar), nicht nachts.
   - Das Datum steht im Profil der installierten App. Beim Erneuern in AltStore/SideStore ohne Neuinstallation bleibt dort vermutlich das alte stehen, dafür gibt es einen Knopf in den Einstellungen.
 
+- [x] **31. Laden und Löschen umschaltbar: alle Folgen oder nur restliche bzw. gesehene**
+  - Erledigt (2026-12-22): Ein kleiner Pfeil neben „laden“ und „löschen“ schaltet um, die Wahl wird gemerkt. Serienmenü und Downloads-Liste können ebenfalls nur Gesehenes löschen.
+
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
   - Dagegen spricht: Die Beschreibungen auf aniworld.to sind deutsch, die Seite richtet sich an deutsche Nutzer. Erst angehen, wenn jemand danach fragt.
@@ -179,7 +182,7 @@
 
 ## Plan für die nächste Version (0.6.1)
 
-> Überwiegend Fehlerbehebungen aus der Durchsicht vom 2026-12-22. Der Code ist fertig (Punkte 10–29), es fehlen:
+> Überwiegend Fehlerbehebungen aus der Durchsicht vom 2026-12-22. Der Code ist fertig (Punkte 10–29 und 31), es fehlen:
 
 1. **Test auf dem Gerät** mit einer Test-IPA: Chromecast (11, 13, 24), Sperrbildschirm (11, 14), Kontrollzentrum im Player (17), Anruf/Wecker (23), Download ↔ Stream (12), Widgets im getönten Stil (15), Mitteilung (29).
 2. **PR nach `dev`**, danach Release 0.6.1 nach Freigabe.
