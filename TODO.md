@@ -150,11 +150,20 @@
   - Bekanntes Risiko: Release-Builds mit Widget-Erweiterung brechen beim Entfernen der Symbole ab (xtool-Issue 497, offen). Ausweg: Debug-Build oder `STRIP_SWIFT_SYMBOLS=NO` für das Widget. Prüfen: App Group in App **und** Widget-Signatur, App-Icon, Widgets starten auf dem Gerät.
   - Klappt es: Skript für den lokalen Build anlegen und die Schritte in `AGENTS.md` / `CONTRIBUTING-AGENTS.md` festhalten. Der Release-Build bleibt auf GitHub, bis xtool 2.0 stabil ist und eine lokale IPA auf dem Gerät geprüft wurde; Änderungen an der Pipeline nur nach Rückfrage.
 
+- [ ] **28. App lokal testen, bevor sie aufs iPhone kommt (wie bei Android)**
+  - Ziel: Agents starten die App selbst, tippen sich durch und prüfen Screenshots, damit kleine Fehler vor dem Test auf dem Gerät auffallen.
+  - Apples iOS-Simulator läuft nur auf dem Mac, xtool kann ihn unter Linux nicht starten.
+  - Kandidat: [isim](https://github.com/kolabs-dev/isim) 0.36.0 (Apache-2.0), ein Nachbau des Simulators für Linux. Laut Doku baut er Xcode-Projekte ohne Xcode, lässt sich per Skript bedienen, macht Screenshots und zeigt auch Widgets, Mitteilungen und Kontrollzentrum. Junges Projekt von Dritten, daher nur im Container ohne Zugriff auf private Dateien benutzen.
+  - Stand: Container und Projektkopie sind vorbereitet, **der Bau unserer App damit ist noch nicht getestet**. SwiftUI ist laut Doku nur zu etwa drei Vierteln abgedeckt. Fehlt etwas in isim, nicht die App dafür umbauen.
+  - Geht es: Skript für Bauen, Starten und Screenshots der wichtigsten Seiten (klein, groß, iPad, Widgets) anlegen und in `AGENTS.md` festhalten.
+  - Ausweichweg: Test im echten Simulator auf dem GitHub-Mac-Runner. Das Repo ist öffentlich, Standard-Runner sind dafür laut GitHub kostenlos (der Hinweis „privates Repo, 10x“ in `AGENTS.md` ist überholt). Neuer Workflow nur nach Rückfrage.
+  - Bleibt immer beim echten Gerät: Chromecast, Sperrbildschirm, iCloud-Sync, Hoster-Wiedergabe, Sideload-Signatur.
+
 ## Plan für die nächste Version (0.7.0)
 
 > Aus der Durchsicht der ganzen App vom 2026-12-22. Die Ursachen stammen aus dem Lesen des Codes; was auf dem Gerät geprüft werden muss, steht dabei. Pro Schritt ein eigener Feature-Branch mit PR nach `dev`, Patchnotes im selben Commit.
 
-1. **Lokaler Build (27)** zuerst, wenn die Xcode-Datei da ist: Dann wird jeder weitere Schritt wirklich kompiliert. Fehlt sie, geht es mit 2 weiter.
+1. **Lokal bauen und testen (28, 27)** zuerst, damit jeder weitere Schritt vor dem Gerätetest auffällt: erst isim ausprobieren (braucht kein Xcode), dann xtool, sobald die Xcode-Datei da ist. Klappt beides nicht, geht es mit 2 weiter.
 2. **Datensicherheit (20)**: klein, verhindert Datenverlust.
 3. **Player-Bedienung (17, 18, 19)**: Randgesten, dann Player verschieben, dann Intro-Dauer im selben Menü. 19 ändert das Sync-Format, daher mit Tests in `AniworldSyncLogicTests`.
 4. **Download ↔ Streamen ↔ Cast (12, 13)**: 12 zuerst, 13 baut darauf auf.
