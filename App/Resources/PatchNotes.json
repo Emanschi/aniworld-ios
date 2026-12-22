@@ -4,7 +4,12 @@
     "date": "2026-12-22",
     "notes": [
       "Behoben: Ist eine gespeicherte Datei beschädigt, gehen Favoriten, Verlauf, Statistik und Downloads nicht mehr verloren. Lesbare Einträge bleiben, die alte Datei wird aufgehoben, und die App bietet dir die letzte Sicherung an.",
-      "Behoben: „Ganze Serie als gesehen markieren“ lässt Folgen aus, die noch gar nicht erschienen sind."
+      "Behoben: „Ganze Serie als gesehen markieren“ lässt Folgen aus, die noch gar nicht erschienen sind.",
+      "Neu: Öffnest du im Player ein Menü, rückt der ganze Player daneben und bleibt normal bedienbar, statt abgedunkelt dahinter zu verschwinden. Im Intro-Editor gibt es zusätzlich Tasten für einzelne Sekunden.",
+      "Neu: Lege die Intro-Dauer pro Serie oder pro Folge fest (Player → Optionen → „Intro & Outro bearbeiten“). „Intro überspringen“ springt dann genau so weit.",
+      "Behoben: Beim Öffnen von Kontrollzentrum oder Mitteilungen verstellen sich Helligkeit und Lautstärke im Player nicht mehr.",
+      "Behoben: Nach einem Anruf, Wecker oder Siri läuft die Folge weiter, wenn sie vorher lief.",
+      "Während der Stream lädt, kannst du jetzt trotzdem pausieren. „Nächste Folge“ markiert die aktuelle nur noch als gesehen, wenn du fast am Ende bist."
     ]
   },
   {

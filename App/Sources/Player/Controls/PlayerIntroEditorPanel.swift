@@ -11,6 +11,8 @@ struct PlayerIntroEditorPanel: View {
     @State private var outroEnd: Double?
     @State private var wholeSeason = true
     @State private var loaded = false
+    @State private var lengthSeconds = 85
+    @State private var lengthForSeries = true
 
     private var duration: Double { vm.duration }
 
@@ -108,6 +110,12 @@ struct PlayerIntroEditorPanel: View {
                         }
                         .buttonStyle(PressableStyle())
                     }
+
+                    Text("ODER NUR DIE INTRO-DAUER")
+                        .font(.system(.caption, design: .rounded).weight(.bold))
+                        .foregroundStyle(Theme.textTertiary)
+                        .padding(.top, 8)
+                    lengthCard
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 20)
@@ -116,9 +124,81 @@ struct PlayerIntroEditorPanel: View {
         .onAppear { loadInitialValues() }
     }
 
+    /// For series whose intro starts at a different time in every episode: only the length is fixed.
+    private var lengthCard: some View {
+        let own = vm.ownIntroLength
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Intro-Dauer")
+                    .font(.system(.subheadline, design: .rounded).weight(.bold))
+                    .foregroundStyle(.white)
+                Spacer(minLength: 8)
+                Text("\(lengthSeconds) s")
+                    .font(.system(.title3, design: .rounded).weight(.bold).monospacedDigit())
+                    .foregroundStyle(own == nil ? Theme.textTertiary : Theme.accent)
+            }
+            Text(own == nil
+                 ? "Ohne genaue Zeiten springt „Intro überspringen“ um diese Dauer weiter. Bisher gilt die Einstellung für alle Serien."
+                 : (own?.episode == nil ? "Gilt für die ganze Serie." : "Gilt nur für diese Folge."))
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                lengthStep("−10", -10)
+                lengthStep("−1", -1)
+                Spacer(minLength: 0)
+                lengthStep("+1", 1)
+                lengthStep("+10", 10)
+            }
+            Picker("Dauer gilt für", selection: $lengthForSeries) {
+                Text("Ganze Serie").tag(true)
+                Text("Nur diese Folge").tag(false)
+            }
+            .pickerStyle(.segmented)
+            HStack(spacing: 10) {
+                Button("Dauer speichern") {
+                    vm.saveIntroLength(lengthSeconds, wholeSeries: lengthForSeries)
+                    Haptics.success()
+                }
+                .tint(Theme.accent)
+                Spacer(minLength: 0)
+                if own != nil {
+                    Button("Zurücksetzen", role: .destructive) {
+                        vm.removeIntroLength()
+                        lengthSeconds = vm.introSkipSeconds
+                    }
+                }
+            }
+            .font(.system(.subheadline, design: .rounded).weight(.bold))
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Theme.surfaceHigh.opacity(0.6))
+        )
+    }
+
+    private func lengthStep(_ label: String, _ delta: Int) -> some View {
+        Button {
+            lengthSeconds = min(max(lengthSeconds + delta, IntroLength.range.lowerBound), IntroLength.range.upperBound)
+        } label: {
+            Text(label)
+                .font(.system(.caption, design: .rounded).weight(.bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(width: 44)
+                .padding(.vertical, 9)
+                .background(Capsule().fill(Color.white.opacity(0.12)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("Intro-Dauer \(delta) Sekunden")
+    }
+
     private func loadInitialValues() {
         guard !loaded else { return }
         loaded = true
+        lengthSeconds = vm.introSkipSeconds
+        lengthForSeries = vm.ownIntroLength?.episode == nil
         let d = vm.editorDefaults
         introStart = d.introStart
         introEnd = d.introEnd

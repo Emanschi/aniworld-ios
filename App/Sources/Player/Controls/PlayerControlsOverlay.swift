@@ -4,6 +4,9 @@ import SwiftUI
 /// The empty areas are not hit-testable, so taps reach the gesture layer below.
 struct PlayerControlsOverlay: View {
     let vm: PlayerViewModel
+    /// Narrow layout next to an open side panel.
+    var compact = false
+    var fineSteps = false
     let onPanel: (PlayerPanel) -> Void
     let onLock: () -> Void
     let onActivity: () -> Void
@@ -11,15 +14,15 @@ struct PlayerControlsOverlay: View {
     var body: some View {
         ZStack {
             scrims
-            PlayerCenterControls(vm: vm, onActivity: onActivity)
+            PlayerCenterControls(vm: vm, compact: compact, fineSteps: fineSteps, onActivity: onActivity)
             VStack(spacing: 0) {
-                PlayerTopBar(vm: vm, showsTools: true) {
+                PlayerTopBar(vm: vm, showsTools: true, compact: compact) {
                     onPanel(.options)
                 }
                 Spacer(minLength: 0)
                 VStack(spacing: 2) {
                     PlayerScrubber(vm: vm, onActivity: onActivity)
-                    PlayerBottomActions(vm: vm, onPanel: onPanel, onLock: onLock, onActivity: onActivity)
+                    PlayerBottomActions(vm: vm, compact: compact, onPanel: onPanel, onLock: onLock, onActivity: onActivity)
                 }
             }
             .padding(.horizontal, 12)

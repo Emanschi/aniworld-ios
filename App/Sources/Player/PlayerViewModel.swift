@@ -109,6 +109,11 @@ final class PlayerViewModel {
     @ObservationIgnored private var skipStateEpisodeID: String?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+    /// Last time the player stopped without `pause()` being called (e.g. by iOS for a phone call).
+    @ObservationIgnored private var pausedBySystemAt = Date.distantPast
+    @ObservationIgnored private var pausedByUser = false
+    @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
@@ -148,7 +153,33 @@ final class PlayerViewModel {
         self.currentLanguage = session.language
     }
 
-    var introSkipSeconds: Int { settings?.introSkipSeconds ?? 85 }
+    /// Own intro length for this episode or series, nil when the global setting applies.
+    var ownIntroLength: IntroLength? {
+        library?.introLength(seriesSlug: series.slug, season: episode.season, episode: episode.number)
+    }
+
+    /// How far "Intro überspringen" jumps: episode, then series, then the global setting.
+    var introSkipSeconds: Int { ownIntroLength?.seconds ?? settings?.introSkipSeconds ?? 85 }
+
+    func saveIntroLength(_ seconds: Int, wholeSeries: Bool) {
+        guard let library else { return }
+        if wholeSeries {
+            // Must not stay hidden behind an older entry for this episode.
+            library.removeIntroLength(key: IntroLength.key(seriesSlug: series.slug, season: episode.season,
+                                                           episode: episode.number))
+        }
+        library.setIntroLength(IntroLength(
+            seriesSlug: series.slug, season: wholeSeries ? nil : episode.season,
+            episode: wholeSeries ? nil : episode.number, seconds: seconds, updatedAt: Date()))
+        noIntroPromptVisible = false
+        introPromptHandledFor = episode.id
+        fixedIntroSkipUsed = false
+    }
+
+    func removeIntroLength() {
+        guard let current = ownIntroLength else { return }
+        library?.removeIntroLength(key: current.key)
+    }
 
     // MARK: Lifecycle
 
@@ -192,6 +223,15 @@ final class PlayerViewModel {
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time, fromCast: false) }
         }
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+            let options = AVAudioSession.InterruptionOptions(
+                rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            MainActor.assumeIsolated { self?.audioInterrupted(type, shouldResume: options.contains(.shouldResume)) }
+        }
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             let status = player.timeControlStatus
             Task { @MainActor in self?.timeControlChanged(status: status) }
@@ -218,6 +258,8 @@ final class PlayerViewModel {
         celebrationTask?.cancel()
         cast.shutdown()
         removeItemObservers()
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        interruptionObserver = nil
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         timeControlObservation = nil
@@ -258,6 +300,31 @@ final class PlayerViewModel {
         try? session.setCategory(.playback, mode: .moviePlayback)
         try? session.setActive(true)
         player.allowsExternalPlayback = true
+    }
+
+    /// Phone call, alarm, Siri: iOS stops the sound. Continue afterwards if the episode was running and iOS
+    /// says so (it doesn't if the user started other audio meanwhile).
+    private func audioInterrupted(_ type: AVAudioSession.InterruptionType?, shouldResume: Bool) {
+        guard !isShutdown else { return }
+        switch type {
+        case .began:
+            // The player may already be stopped when this arrives.
+            let wasRunning = player.timeControlStatus != .paused
+                || Date().timeIntervalSince(pausedBySystemAt) < 1.5
+            resumeAfterInterruption = wasRunning && !cast.isActive && state == .playing
+            if !cast.isActive { saveProgress() }
+        case .ended:
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if cast.isActive {
+                cast.restartKeepAlive()
+            } else if resumeAfterInterruption && shouldResume {
+                play()
+            }
+            resumeAfterInterruption = false
+            updateNowPlaying()
+        default:
+            break
+        }
     }
 
     // MARK: Loading
@@ -563,9 +630,13 @@ final class PlayerViewModel {
     private func timeControlChanged(status: AVPlayer.TimeControlStatus) {
         guard !isShutdown else { return }
         let paused = status == .paused
+        if !paused { pausedByUser = false }
         if !isScrubbing && !cast.isActive {
             isPaused = paused
-            if paused { saveProgress() }
+            if paused {
+                if !pausedByUser { pausedBySystemAt = Date() }
+                saveProgress()
+            }
         }
         updateBuffering()
         updateNowPlaying()
@@ -744,7 +815,7 @@ final class PlayerViewModel {
                 self.countdown = remaining
             }
             self.countdown = nil
-            self.playNext()
+            self.playNext(finished: true)
         }
     }
 
@@ -753,10 +824,14 @@ final class PlayerViewModel {
         countdown = nil
     }
 
-    /// Loads the next episode in place (same screen, new item).
-    func playNext() {
+    /// Loads the next episode in place (same screen, new item). The current one counts as watched when it
+    /// ended (`finished`) or only its last part is left; skipping ahead early doesn't mark it.
+    func playNext(finished: Bool = false) {
         guard case let (next, episodes)? = nextInfo, let library else { return }
-        library.setWatched(true, episode: episode, series: series)
+        let nearEnd = duration > 0 && (position / duration >= 0.75 || duration - position < 240)
+        if finished || nearEnd {
+            library.setWatched(true, episode: episode, series: series)
+        }
         switchEpisode(to: next, episodes: episodes, startAt: 0)
     }
 
@@ -846,7 +921,7 @@ final class PlayerViewModel {
               introPromptHandledFor != episode.id,
               settings?.enableSkipDetection == true,
               library?.isSkipPromptMuted(seriesSlug: series.slug) == false,
-              !hasKnownIntro, position < 300 else { return }
+              ownIntroLength == nil, !hasKnownIntro, position < 300 else { return }
         introPromptHandledFor = episode.id
         noIntroPromptVisible = true
     }
@@ -907,7 +982,9 @@ final class PlayerViewModel {
         } else if let active {
             pill = SkipPill(title: active.skipType.buttonTitle, segmentId: active.skipId,
                             isEnding: active.skipType.isEnding)
-        } else if !fixedIntroSkipUsed && !hasKnownIntro && pos < 240
+        } else if !fixedIntroSkipUsed && !hasKnownIntro
+                    // With an own length the intro may come late: the pill then stays with the controls.
+                    && (pos < 240 || (ownIntroLength != nil && controlsVisible))
                     && duration > Double(introSkipSeconds) + 120 {
             pill = SkipPill(title: "Intro überspringen", segmentId: nil, isEnding: false)
         }
@@ -1084,6 +1161,7 @@ final class PlayerViewModel {
             updateNowPlaying()
             return
         }
+        pausedByUser = false
         player.defaultRate = playbackRate
         player.play()
     }
@@ -1095,6 +1173,8 @@ final class PlayerViewModel {
             updateNowPlaying()
             return
         }
+        pausedByUser = true
+        resumeAfterInterruption = false
         player.pause()
     }
 
@@ -1153,7 +1233,7 @@ final class PlayerViewModel {
         saveProgress(atEnd: true)
         recorder?.markEnded()
         if settings?.autoplayNext == true && nextInfo != nil {
-            playNext()
+            playNext(finished: true)
         }
     }
 
@@ -1188,7 +1268,8 @@ final class PlayerViewModel {
         guard !isScrubbing else { return }
         scrubWasPlaying = player.timeControlStatus != .paused
         isScrubbing = true
-        player.pause()
+        // While casting only the TV jumps, once the finger is lifted.
+        if !cast.isActive { player.pause() }
     }
 
     /// Updates the displayed position; real seeks are throttled with a tolerance.
@@ -1196,6 +1277,7 @@ final class PlayerViewModel {
         if !isScrubbing { beginScrubbing() }
         let target = clamped(seconds)
         position = target
+        guard !cast.isActive else { return }
         let now = Date()
         guard now.timeIntervalSince(lastScrubSeek) >= 0.15 else { return }
         lastScrubSeek = now
@@ -1251,6 +1333,8 @@ final class PlayerViewModel {
     }
 
     func retry() {
+        // Links of the hosters expire: load the list again.
+        hosters = []
         triedHosters = []
         autoFallbackUsed = false
         beginLoad(startAt: resumePosition(), language: currentLanguage, excluding: [])

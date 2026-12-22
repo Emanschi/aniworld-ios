@@ -128,6 +128,13 @@ final class CastController {
         client?.pause()
     }
 
+    /// The silent audio stops with an interruption (phone call) and has to be started again.
+    func restartKeepAlive() {
+        guard isActive else { return }
+        keepAlive.stop()
+        keepAlive.start()
+    }
+
     func togglePlayPause() {
         if isPaused { play() } else { pause() }
     }
