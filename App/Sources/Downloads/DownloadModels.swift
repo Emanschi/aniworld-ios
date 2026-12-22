@@ -87,9 +87,20 @@ enum DownloadState: Equatable {
 }
 
 /// Contents of `index.json`.
-struct DownloadIndex: Codable {
+struct DownloadIndex: Codable, LossReporting {
     var records: [DownloadRecord] = []
     var jobs: [DownloadJob] = []
+
+    var entryCounts: [String: Int] { ["records": records.count, "jobs": jobs.count] }
+}
+
+extension DownloadIndex {
+    /// Skips single unreadable entries instead of dropping the whole list.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(records: c.lossyArray(DownloadRecord.self, forKey: .records),
+                  jobs: c.lossyArray(DownloadJob.self, forKey: .jobs))
+    }
 }
 
 enum DownloadFormat {

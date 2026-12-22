@@ -90,6 +90,25 @@ struct RootView: View {
         } message: { (update: AppUpdate) in
             Text("AniWorld \(update.version) ist verfügbar (installiert: \(AppVersion.version)). Auf der Release-Seite findest du die IPA und die Anleitung zum Installieren.")
         }
+        .alert(
+            "Bibliothek beschädigt",
+            isPresented: Binding<Bool>(
+                get: { library.isDamaged && didCheckPatchNotes && !isBlockingPresentation
+                    && pendingPatchNotes == nil && !updates.shouldShowPopup },
+                set: { shown in if !shown { library.acknowledgeDamage() } })
+        ) {
+            if sync.lastBackupAt != nil {
+                Button("Sicherung wiederherstellen") {
+                    sync.recoverFromBackup()
+                    library.acknowledgeDamage()
+                }
+            }
+            Button(sync.lastBackupAt == nil ? "OK" : "Ohne Sicherung weiter", role: .cancel) {
+                library.acknowledgeDamage()
+            }
+        } message: {
+            Text(damageMessage)
+        }
         .sheet(item: $patchNotes) { (payload: PatchNotesPayload) in
             PatchNotesSheet(entries: payload.entries)
         }
@@ -167,6 +186,15 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active { Task { await updates.check() } }
         }
+    }
+
+    private var damageMessage: String {
+        let intro = "Favoriten, Verlauf und Fortschritt konnten nicht gelesen werden. Die beschädigte Datei wurde aufgehoben und nicht überschrieben."
+        guard let date = sync.lastBackupAt else {
+            return intro + " Eine Sicherung gibt es auf diesem Gerät noch nicht. Ist die Synchronisierung eingerichtet, kommen die Daten von dort zurück."
+        }
+        let when = date.formatted(date: .abbreviated, time: .shortened)
+        return intro + " Du kannst die letzte Sicherung vom \(when) wiederherstellen."
     }
 
     /// Der Abgleich-Dialog wartet, solange Serien-/Statistik-Sheet oben liegen (zwei Sheets gleichzeitig

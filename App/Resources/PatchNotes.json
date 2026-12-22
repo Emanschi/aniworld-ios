@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.6.1",
+    "date": "2026-12-22",
+    "notes": [
+      "Behoben: Ist eine gespeicherte Datei beschädigt, gehen Favoriten, Verlauf, Statistik und Downloads nicht mehr verloren. Lesbare Einträge bleiben, die alte Datei wird aufgehoben, und die App bietet dir die letzte Sicherung an.",
+      "Behoben: „Ganze Serie als gesehen markieren“ lässt Folgen aus, die noch gar nicht erschienen sind."
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-12-05",
     "notes": [

@@ -201,6 +201,16 @@ final class LibrarySyncService {
         return true
     }
 
+    /// After a damaged library file: adds the newest backup to what is there now. Unlike
+    /// `restoreLastBackup` it never overrides newer data of other devices.
+    func recoverFromBackup() {
+        guard let backup = backups?.latest() else { return }
+        library.apply(merged: LibraryMerge.merge([library.exportState(), backup.library]))
+        stats.apply(merged: StatsMerge.merge([stats.exportState(), backup.stats]))
+        library.flush()
+        requestSync(.full, background: false, force: true)
+    }
+
     private func writeBackup(reason: String, library: LibraryState, stats: StatsState) {
         guard let backups else { return }
         let backup = LibraryBackup(createdAt: Date(), reason: reason, library: library, stats: stats)

@@ -261,6 +261,7 @@ final class DownloadManager {
     /// Jobs whose old session tasks are still being cancelled; they must not be restarted yet.
     @ObservationIgnored private var cancelling: Set<String> = []
     @ObservationIgnored private var restored = false
+    @ObservationIgnored private var indexUnavailable = false
     @ObservationIgnored private var policyObserver: NSObjectProtocol?
 
     /// Observable copy of the Wi-Fi state (the watcher itself is not observable).
@@ -1175,21 +1176,30 @@ final class DownloadManager {
     private func loadIndex() {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let data = try? Data(contentsOf: DownloadPaths.indexURL),
-              let index = try? decoder.decode(DownloadIndex.self, from: data) else { return }
+        let loaded = SafeFile.load(DownloadIndex.self, from: DownloadPaths.indexURL, decoder: decoder)
+        if case .unavailable = loaded { indexUnavailable = true } else { indexUnavailable = false }
+        guard case .ok(let index) = loaded else { return }
+        let newer = records
+        let newerJobs = jobs
         // Drop container entries whose files were purged. Folder entries are verified by the folder scan.
         records = index.records.filter {
             $0.inFolder == true
                 || FileManager.default.fileExists(atPath: DownloadPaths.absoluteURL($0.relativePath).path)
         }
-        var loaded: [String: DownloadJob] = [:]
+        var active: [String: DownloadJob] = [:]
         for job in index.jobs where !records.contains(where: { $0.id == job.id }) {
-            loaded[job.id] = job
+            active[job.id] = job
         }
-        jobs = loaded
+        jobs = active.merging(newerJobs) { _, new in new }
+        // Only relevant when the index was read late: what was added since then stays.
+        records.removeAll { r in newer.contains { $0.id == r.id } }
+        records.append(contentsOf: newer)
     }
 
     private func saveIndex() {
+        // The index could not be opened at the start (device locked): never replace it unread.
+        if indexUnavailable { loadIndex() }
+        guard !indexUnavailable else { return }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let index = DownloadIndex(records: records, jobs: Array(jobs.values))

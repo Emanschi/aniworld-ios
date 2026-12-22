@@ -65,3 +65,25 @@ struct CustomSkip: Codable, Hashable, Identifiable, Sendable {
         return e > s
     }
 }
+
+/// How far "Intro überspringen" jumps for one episode or a whole series, when the exact intro times are
+/// not known. More specific entries win: episode, then series, then the global setting.
+struct IntroLength: Codable, Hashable, Identifiable, Sendable {
+    var seriesSlug: String
+    /// Both nil = applies to the whole series.
+    var season: Int?
+    var episode: Int?
+    var seconds: Int
+    var updatedAt: Date
+
+    /// Allowed values, also used by the editor.
+    static let range = 5...300
+
+    var id: String { key }
+    var key: String { Self.key(seriesSlug: seriesSlug, season: season, episode: episode) }
+
+    static func key(seriesSlug: String, season: Int? = nil, episode: Int? = nil) -> String {
+        guard let season, let episode else { return "\(seriesSlug)|series" }
+        return "\(seriesSlug)|s\(season)|e\(episode)"
+    }
+}

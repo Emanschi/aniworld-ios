@@ -22,6 +22,11 @@ final class LibraryStore {
     /// Series for which the "Kein Intro hinterlegt" prompt is switched off (local only).
     private(set) var mutedSkipPromptSlugs: Set<String> = []
 
+    /// Own intro lengths, keyed by `IntroLength.key`.
+    private(set) var introLengths: [String: IntroLength] = [:]
+    /// The library file was damaged at the start (a copy was kept); the app offers the last backup.
+    private(set) var isDamaged = false
+
     // Sync bookkeeping (not shown in the UI).
     @ObservationIgnored private var languageTimes: [String: Date] = [:]
     @ObservationIgnored private var favoriteTombstones: [String: Date] = [:]
@@ -29,6 +34,8 @@ final class LibraryStore {
     @ObservationIgnored private var historyClearedAt: Date?
     @ObservationIgnored private var resetAt: Date?
     @ObservationIgnored private var customSkipTombstones: [String: Date] = [:]
+    @ObservationIgnored private var introLengthTombstones: [String: Date] = [:]
+    @ObservationIgnored private var fileUnavailable = false
 
     /// Called (on the main actor) after every local change made through the public API.
     /// Not called for changes applied by `apply(merged:)`.
@@ -39,45 +46,6 @@ final class LibraryStore {
     @ObservationIgnored private var lifecycleTokens: [NSObjectProtocol] = []
 
     private static let historyLimit = 50
-
-    private struct Snapshot: Codable {
-        var favorites: [FavoriteEntry] = []
-        var history: [WatchEntry] = []
-        var progress: [String: EpisodeProgress] = [:]
-        var languages: [String: StreamLanguage] = [:]
-        var languageTimes: [String: Date] = [:]
-        var favoriteTombstones: [String: Date] = [:]
-        var historyTombstones: [String: Date] = [:]
-        var historyClearedAt: Date?
-        var resetAt: Date?
-        var customSkips: [CustomSkip] = []
-        var customSkipTombstones: [String: Date] = [:]
-        var mutedSkipPromptSlugs: [String] = []
-
-        init() {}
-
-        enum CodingKeys: String, CodingKey {
-            case favorites, history, progress, languages
-            case languageTimes, favoriteTombstones, historyTombstones, historyClearedAt, resetAt
-            case customSkips, customSkipTombstones, mutedSkipPromptSlugs
-        }
-
-        init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            favorites = try c.decodeIfPresent([FavoriteEntry].self, forKey: .favorites) ?? []
-            history = try c.decodeIfPresent([WatchEntry].self, forKey: .history) ?? []
-            progress = try c.decodeIfPresent([String: EpisodeProgress].self, forKey: .progress) ?? [:]
-            languages = try c.decodeIfPresent([String: StreamLanguage].self, forKey: .languages) ?? [:]
-            languageTimes = try c.decodeIfPresent([String: Date].self, forKey: .languageTimes) ?? [:]
-            favoriteTombstones = try c.decodeIfPresent([String: Date].self, forKey: .favoriteTombstones) ?? [:]
-            historyTombstones = try c.decodeIfPresent([String: Date].self, forKey: .historyTombstones) ?? [:]
-            historyClearedAt = try c.decodeIfPresent(Date.self, forKey: .historyClearedAt)
-            resetAt = try c.decodeIfPresent(Date.self, forKey: .resetAt)
-            customSkips = try c.decodeIfPresent([CustomSkip].self, forKey: .customSkips) ?? []
-            customSkipTombstones = try c.decodeIfPresent([String: Date].self, forKey: .customSkipTombstones) ?? [:]
-            mutedSkipPromptSlugs = try c.decodeIfPresent([String].self, forKey: .mutedSkipPromptSlugs) ?? []
-        }
-    }
 
     /// - Parameter fileURL: override for tests/previews; default is Application Support/library.json.
     init(fileURL: URL? = LibraryStore.defaultFileURL()) {
@@ -106,8 +74,16 @@ final class LibraryStore {
     }
 
     private func load() {
-        guard let fileURL, let data = try? Data(contentsOf: fileURL),
-              let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+        guard let fileURL else { return }
+        switch SafeFile.load(LibraryFile.self, from: fileURL) {
+        case .missing: break
+        case .ok(let file): use(file)
+        case .unavailable: fileUnavailable = true
+        case .damaged: isDamaged = true
+        }
+    }
+
+    private func use(_ snap: LibraryFile) {
         favorites = snap.favorites
         history = snap.history
         progressByEpisode = snap.progress
@@ -119,8 +95,34 @@ final class LibraryStore {
         resetAt = snap.resetAt
         customSkips = Dictionary(snap.customSkips.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         customSkipTombstones = snap.customSkipTombstones
+        introLengths = Dictionary(snap.introLengths.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        introLengthTombstones = snap.introLengthTombstones
         mutedSkipPromptSlugs = Set(snap.mutedSkipPromptSlugs)
     }
+
+    /// The file existed at the start but could not be opened (device locked). Reads it now and combines it
+    /// with what changed meanwhile. False = still not readable, nothing may be written.
+    private func recoverUnavailableFile() -> Bool {
+        guard fileUnavailable, let fileURL else { return true }
+        switch SafeFile.load(LibraryFile.self, from: fileURL) {
+        case .unavailable: return false
+        case .ok(let file):
+            let since = exportState()
+            let muted = mutedSkipPromptSlugs
+            use(file)
+            let merged = LibraryMerge.merge([exportState(), since])
+            fileUnavailable = false
+            apply(merged: merged)
+            mutedSkipPromptSlugs.formUnion(muted)
+        case .missing: break
+        case .damaged: isDamaged = true
+        }
+        fileUnavailable = false
+        return true
+    }
+
+    /// The user has seen the hint about the damaged file.
+    func acknowledgeDamage() { isDamaged = false }
 
     /// Schedules a debounced disk write. `notify: false` is used for changes that came from sync.
     private func scheduleSave(notify: Bool = true) {
@@ -137,8 +139,8 @@ final class LibraryStore {
     func flush() {
         saveTask?.cancel()
         saveTask = nil
-        guard let fileURL else { return }
-        var snap = Snapshot()
+        guard let fileURL, recoverUnavailableFile() else { return }
+        var snap = LibraryFile()
         snap.favorites = favorites
         snap.history = history
         snap.progress = progressByEpisode
@@ -150,6 +152,8 @@ final class LibraryStore {
         snap.resetAt = resetAt
         snap.customSkips = customSkips.values.sorted { $0.key < $1.key }
         snap.customSkipTombstones = customSkipTombstones
+        snap.introLengths = introLengths.values.sorted { $0.key < $1.key }
+        snap.introLengthTombstones = introLengthTombstones
         snap.mutedSkipPromptSlugs = mutedSkipPromptSlugs.sorted()
         guard let data = try? JSONEncoder().encode(snap) else { return }
         try? data.write(to: fileURL, options: [.atomic])
@@ -255,7 +259,7 @@ final class LibraryStore {
     /// Marks all episodes up to and including `episode` in its season as watched.
     func markWatchedUpTo(_ episode: EpisodeRef, in episodes: [EpisodeRef], series: SeriesSummary) {
         let now = Date()
-        var targets = episodes.filter { $0.season == episode.season && $0.number <= episode.number }
+        var targets = episodes.filter { $0.season == episode.season && $0.number <= episode.number && !$0.isUpcoming }
         if !targets.contains(where: { $0.id == episode.id }) { targets.append(episode) }
         for ep in targets {
             var p = progressByEpisode[ep.id]
@@ -278,6 +282,8 @@ final class LibraryStore {
     /// Marks the given episodes as watched (e.g. a season or series already seen elsewhere).
     /// "Weiterschauen" then points at the last of them, so the next episode comes up.
     func markWatched(_ episodes: [EpisodeRef], series: SeriesSummary) {
+        // Announced episodes can't have been watched yet.
+        let episodes = episodes.filter { !$0.isUpcoming }
         guard !episodes.isEmpty else { return }
         let now = Date()
         for ep in episodes {
@@ -408,6 +414,28 @@ final class LibraryStore {
         scheduleSave()
     }
 
+    /// Own intro length for an episode: its own entry first, then the one of the series.
+    func introLength(seriesSlug: String, season: Int, episode: Int) -> IntroLength? {
+        introLengths[IntroLength.key(seriesSlug: seriesSlug, season: season, episode: episode)]
+            ?? introLengths[IntroLength.key(seriesSlug: seriesSlug)]
+    }
+
+    func setIntroLength(_ item: IntroLength) {
+        var item = item
+        item.seconds = min(max(item.seconds, IntroLength.range.lowerBound), IntroLength.range.upperBound)
+        item.updatedAt = Date()
+        introLengths[item.key] = item
+        introLengthTombstones[item.key] = nil
+        scheduleSave()
+    }
+
+    func removeIntroLength(key: String) {
+        guard introLengths[key] != nil else { return }
+        introLengths[key] = nil
+        introLengthTombstones[key] = Date()
+        scheduleSave()
+    }
+
     func isSkipPromptMuted(seriesSlug: String) -> Bool {
         mutedSkipPromptSlugs.contains(seriesSlug)
     }
@@ -443,6 +471,8 @@ final class LibraryStore {
         historyClearedAt = nil
         customSkips = [:]
         customSkipTombstones = [:]
+        introLengths = [:]
+        introLengthTombstones = [:]
         mutedSkipPromptSlugs = []
         resetAt = Date()
         onChange?()
@@ -463,7 +493,9 @@ final class LibraryStore {
             historyClearedAt: historyClearedAt, progress: progressByEpisode,
             languages: langs, resetAt: resetAt,
             customSkips: customSkips.values.sorted { $0.key < $1.key },
-            customSkipTombstones: customSkipTombstones
+            customSkipTombstones: customSkipTombstones,
+            introLengths: introLengths.values.sorted { $0.key < $1.key },
+            introLengthTombstones: introLengthTombstones
         )
     }
 
@@ -481,6 +513,8 @@ final class LibraryStore {
         resetAt = merged.resetAt
         customSkips = Dictionary(merged.customSkips.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         customSkipTombstones = merged.customSkipTombstones
+        introLengths = Dictionary(merged.introLengths.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        introLengthTombstones = merged.introLengthTombstones
         scheduleSave(notify: false)
     }
 
