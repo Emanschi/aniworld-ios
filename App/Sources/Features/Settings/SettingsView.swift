@@ -20,6 +20,7 @@ struct SettingsView: View {
                 DownloadFolderSection()
                 SyncSection()
                 NotificationsSection()
+                SideloadReminderSection()
                 dataSection
                 UpdatesSettingsSection()
                 InfoSection()
@@ -317,6 +318,72 @@ private struct CastSettingsSection: View {
 }
 
 // MARK: Notifications
+
+/// Erinnerung, bevor die Signatur der App endet und iOS sie nicht mehr öffnet.
+private struct SideloadReminderSection: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(EpisodeWatcher.self) private var watcher
+    @Environment(SideloadReminderScheduler.self) private var reminder
+    @State private var confirmRenewed = false
+
+    var body: some View {
+        // Ohne Ablaufdatum (z. B. dauerhaft signiert) gibt es nichts zu erinnern.
+        if let end = reminder.expiresAt {
+            Section {
+                HStack {
+                    Text("App läuft ab")
+                    Spacer()
+                    Text(reminder.isDateOutdated ? "Unbekannt" : SideloadReminderScheduler.format(end))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.trailing)
+                }
+                Toggle("Vorher erinnern", isOn: Binding<Bool>(
+                    get: { settings.sideloadReminder },
+                    set: { newValue in
+                        settings.sideloadReminder = newValue
+                        Task {
+                            if newValue { _ = await watcher.requestAuthorization() }
+                            await reminder.reschedule()
+                        }
+                    }
+                ))
+                .tint(Theme.accent)
+                if settings.sideloadReminder {
+                    Picker("Erinnerung", selection: Binding<Int>(
+                        get: { settings.sideloadReminderDays },
+                        set: { days in
+                            settings.sideloadReminderDays = days
+                            Task { await reminder.reschedule() }
+                        }
+                    )) {
+                        ForEach(1...7, id: \.self) { days in
+                            Text(days == 1 ? "1 Tag vorher" : "\(days) Tage vorher").tag(days)
+                        }
+                    }
+                    if watcher.authorizationStatus == .denied {
+                        Text("Mitteilungen sind für AniWorld in den iOS-Einstellungen ausgeschaltet.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.red)
+                    }
+                }
+                Button("Gerade in AltStore/SideStore erneuert") { confirmRenewed = true }
+                    .confirmationDialog("App gerade erneuert?", isPresented: $confirmRenewed, titleVisibility: .visible) {
+                        Button("Ja, gerade erneuert") { reminder.markRenewed() }
+                        Button("Abbrechen", role: .cancel) {}
+                    } message: {
+                        Text("Die Laufzeit zählt dann ab jetzt neu.")
+                    }
+            } header: {
+                Text("Sideload")
+            } footer: {
+                Text(reminder.isDateOutdated
+                     ? "Die App wurde ohne Neuinstallation erneuert, deshalb kennt sie das neue Ablaufdatum nicht. Tippe nach dem nächsten Erneuern auf den Knopf, damit die Erinnerung stimmt."
+                     : "Per Sideload installierte Apps öffnet iOS nur eine begrenzte Zeit (mit kostenloser Apple-ID 7 Tage). Installierst du die App neu, erkennt sie das Datum selbst. Beim Erneuern in AltStore oder SideStore bleibt das alte Datum stehen; tippe dann auf den Knopf.")
+            }
+        }
+    }
+}
 
 private struct NotificationsSection: View {
     @Environment(SettingsStore.self) private var settings

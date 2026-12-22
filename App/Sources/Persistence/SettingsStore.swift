@@ -69,6 +69,14 @@ final class SettingsStore {
     var streakReminderMinutes: Int = 19 * 60 {
         didSet { defaults.set(streakReminderMinutes, forKey: Keys.streakReminderMinutes) }
     }
+    /// Erinnerung, bevor die per Sideload installierte App abläuft.
+    var sideloadReminder: Bool = false {
+        didSet { defaults.set(sideloadReminder, forKey: Keys.sideloadReminder) }
+    }
+    /// Wie viele Tage vorher erinnert wird (1...7).
+    var sideloadReminderDays: Int = 1 {
+        didSet { defaults.set(sideloadReminderDays, forKey: Keys.sideloadReminderDays) }
+    }
     /// Komprimierung heruntergeladener MP4-Folgen (Neukodierung auf dem Gerät).
     var compressDownloads: Bool = true {
         didSet { defaults.set(compressDownloads, forKey: Keys.compressDownloads) }
@@ -124,6 +132,8 @@ final class SettingsStore {
         static let verifyStreams = "settings.verifyStreams"
         static let notifyNewEpisodes = "settings.notifyNewEpisodes"
         static let notifyAppUpdates = "settings.notifyAppUpdates"
+        static let sideloadReminder = "settings.sideloadReminder"
+        static let sideloadReminderDays = "settings.sideloadReminderDays"
         static let streakReminders = "settings.streakReminders"
         static let streakReminderMinutes = "settings.streakReminderMinutes"
         static let compressDownloads = "settings.compressDownloads"
@@ -182,6 +192,10 @@ final class SettingsStore {
         }
         if defaults.object(forKey: Keys.streakReminderMinutes) != nil {
             streakReminderMinutes = min(max(defaults.integer(forKey: Keys.streakReminderMinutes), 0), 24 * 60 - 1)
+        }
+        sideloadReminder = defaults.bool(forKey: Keys.sideloadReminder)
+        if defaults.object(forKey: Keys.sideloadReminderDays) != nil {
+            sideloadReminderDays = min(max(defaults.integer(forKey: Keys.sideloadReminderDays), 1), 7)
         }
         if defaults.object(forKey: Keys.compressDownloads) != nil {
             compressDownloads = defaults.bool(forKey: Keys.compressDownloads)

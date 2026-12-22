@@ -95,10 +95,34 @@ enum WidgetFormat {
     }
 }
 
+/// Hintergrund einer Karte. Im einfarbigen Modus (iOS 18: "Getönt") nur durchscheinend, weil iOS dort jede
+/// deckende Fläche weiß füllt und der Text darauf verschwindet.
+struct WidgetCard: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(renderingMode == .fullColor ? WidgetTheme.surface : Color.white.opacity(0.12))
+    }
+}
+
+private extension Image {
+    /// Behält im einfarbigen Modus die echten Farben (Cover wären sonst eine weiße Fläche).
+    @ViewBuilder
+    func keepingColors() -> some View {
+        if #available(iOS 18.0, *) {
+            widgetAccentedRenderingMode(.fullColor)
+        } else {
+            self
+        }
+    }
+}
+
 /// Cover aus dem App-Group-Ordner oder Farbverlauf mit Initialen als Ersatz.
 struct WidgetCoverView: View {
     let title: String
     let fileName: String?
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     private var image: UIImage? {
         guard let fileName, let dir = WidgetShared.coversDirectory else { return nil }
@@ -119,15 +143,16 @@ struct WidgetCoverView: View {
                 .overlay {
                     Image(uiImage: image)
                         .resizable()
+                        .keepingColors()
                         .scaledToFill()
                 }
                 .clipped()
         } else {
             ZStack {
-                LinearGradient(
+                if renderingMode != .fullColor { Color.white.opacity(0.18) } else { LinearGradient(
                     colors: [Color(hue: hue, saturation: 0.55, brightness: 0.55),
                              Color(hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.70, brightness: 0.28)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing)
+                    startPoint: .topLeading, endPoint: .bottomTrailing) }
                 Text(WidgetFormat.initials(title))
                     .font(.system(size: 30, weight: .heavy, design: .rounded))
                     .foregroundStyle(Color.white.opacity(0.85))

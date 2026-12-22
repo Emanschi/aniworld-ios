@@ -171,6 +171,7 @@ struct RootView: View {
             }
         }
         .onOpenURL { handleWidgetURL($0) }
+        .onChange(of: watcher.tappedSeries, initial: true) { _, _ in openTappedSeries() }
         .task {
             sync.start()
             if !didCheckPatchNotes {
@@ -255,12 +256,20 @@ struct RootView: View {
         }
     }
 
+    /// Eine angetippte Mitteilung wartet, bis Player oder Sheet geschlossen sind.
+    private func openTappedSeries() {
+        guard let series = watcher.tappedSeries, !isBlockingPresentation else { return }
+        watcher.tappedSeries = nil
+        watcher.pendingOpenSeries = series
+    }
+
     /// Wer zuerst da war, bleibt oben; der andere (Deep Link / Patchnotes / Hinweis) folgt nach dem Schließen.
     private func processDeferred() {
         if let url = pendingDeepLink, !isBlockingPresentation {
             pendingDeepLink = nil
             applyDeepLink(url)
         }
+        openTappedSeries()
         presentPatchNotesIfPossible()
         presentAccountNoticeIfPossible()
     }

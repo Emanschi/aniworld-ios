@@ -14,6 +14,7 @@ final class SeriesDetailViewModel {
     private(set) var isOffline = false
 
     private var hasLoadedDetail = false
+    private var loadedAt = Date.distantPast
 
     var seasons: [SeasonRef] { detail?.seasons ?? [] }
 
@@ -63,6 +64,7 @@ final class SeriesDetailViewModel {
             detail = loaded
             detailPhase = .loaded
             hasLoadedDetail = true
+            loadedAt = Date()
             let numbers = loaded.seasons.map { $0.number }
             var target: Int?
             if let preferredSeason, numbers.contains(preferredSeason) {
@@ -143,6 +145,28 @@ final class SeriesDetailViewModel {
             if Task.isCancelled { return }
             if selectedSeason == number { episodesPhase = .failed(error) }
         }
+    }
+
+    /// Fetches page and visible season again; what is on screen stays until the new data is there.
+    func refresh(series: SeriesSummary, service: AniworldService, downloaded: [EpisodeRef] = []) async {
+        guard hasLoadedDetail, let season = selectedSeason else {
+            await load(series: series, preferredSeason: selectedSeason, service: service, downloaded: downloaded)
+            return
+        }
+        guard let fresh = try? await service.seriesDetail(slug: series.slug),
+              let episodes = try? await service.episodes(slug: series.slug, season: season) else { return }
+        detail = fresh
+        // Other seasons load again when they are opened.
+        let current = selectedSeason
+        episodesBySeason = [season: episodes]
+        loadedAt = Date()
+        if let current, current != season { await selectSeason(current, slug: series.slug, service: service) }
+        else { episodesPhase = .loaded }
+    }
+
+    func refreshIfStale(series: SeriesSummary, service: AniworldService) async {
+        guard hasLoadedDetail, Date().timeIntervalSince(loadedAt) > 30 * 60 else { return }
+        await refresh(series: series, service: service)
     }
 
     func reload(series: SeriesSummary, preferredSeason: Int?, service: AniworldService,

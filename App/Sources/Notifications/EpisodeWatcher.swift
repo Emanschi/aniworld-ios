@@ -16,6 +16,8 @@ final class EpisodeWatcher {
     private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
     /// Von einem Tap auf eine Mitteilung gesetzt; die Oberfläche öffnet die Serie und setzt es zurück.
     var pendingOpenSeries: SeriesSummary?
+    /// Angetippte Mitteilung, bevor geprüft ist, ob gerade etwas anderes oben liegt (z. B. der Player).
+    var tappedSeries: SeriesSummary?
 
     @ObservationIgnored private let service: AniworldService
     @ObservationIgnored private let library: LibraryStore
@@ -44,7 +46,7 @@ final class EpisodeWatcher {
     /// Muss beim Start (`App.init`) aufgerufen werden, bevor die App fertig gestartet ist.
     func configure() {
         notificationDelegate.onOpenSeries = { [weak self] (summary: SeriesSummary) in
-            self?.pendingOpenSeries = summary
+            self?.tappedSeries = summary
         }
         UNUserNotificationCenter.current().delegate = notificationDelegate
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTaskIdentifier, using: nil) { [weak self] (task: BGTask) in

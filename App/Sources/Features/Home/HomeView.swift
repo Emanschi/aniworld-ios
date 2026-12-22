@@ -8,6 +8,7 @@ final class HomeViewModel {
     var sections: [HomeSection] = []
     var phase: LoadPhase = .loading
     private var hasLoaded = false
+    private var loadedAt = Date.distantPast
 
     func load(service: AniworldService, force: Bool = false) async {
         if hasLoaded && !force { return }
@@ -17,10 +18,17 @@ final class HomeViewModel {
             sections = result
             phase = .loaded
             hasLoaded = true
+            loadedAt = Date()
         } catch {
             if Task.isCancelled { return }
             if sections.isEmpty { phase = .failed(error) }
         }
+    }
+
+    /// Back after a long time in the background: the lists are old by then.
+    func refreshIfStale(service: AniworldService) async {
+        guard hasLoaded, Date().timeIntervalSince(loadedAt) > 30 * 60 else { return }
+        await load(service: service, force: true)
     }
 }
 
@@ -29,6 +37,7 @@ struct HomeView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(WatchStatsStore.self) private var stats
+    @Environment(\.scenePhase) private var scenePhase
     @State private var vm = HomeViewModel()
     @State private var recapCandidate: StatsPeriod?
     @State private var recapPeriod: StatsPeriod?
@@ -53,6 +62,9 @@ struct HomeView: View {
             }
         }
         .task { await vm.load(service: service) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await vm.refreshIfStale(service: service) } }
+        }
         .onAppear { recapCandidate = RecapPrompt.candidate(store: stats) }
         .fullScreenCover(item: $recapPeriod) { (period: StatsPeriod) in
             RecapStoryView(period: period, stats: stats.stats(for: period)) { recapPeriod = nil }

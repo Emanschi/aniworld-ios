@@ -17,7 +17,11 @@
       "„Ganze Staffel laden“ lädt nur noch Folgen, die du noch nicht gesehen hast, und heißt dann „Restliche Folgen laden“.",
       "Behoben: „Gesehene Folgen automatisch löschen“ gilt jetzt auch für Folgen, die du auf einem anderen Gerät geschaut hast.",
       "Behoben: Startest du eine Folge aus der Downloads-Liste, überspringt „Nächste Folge“ keine Folgen mehr, die nicht heruntergeladen sind. Ohne Internet geht es mit der nächsten heruntergeladenen Folge weiter.",
-      "Downloads: Die App warnt bei zu wenig Speicherplatz, löscht keine Folge, die gerade läuft, und meldet, wenn der Download-Ordner beim Löschen nicht erreichbar ist."
+      "Downloads: Die App warnt bei zu wenig Speicherplatz, löscht keine Folge, die gerade läuft, und meldet, wenn der Download-Ordner beim Löschen nicht erreichbar ist.",
+      "Widgets: Auf kleineren iPhones wird nichts mehr abgeschnitten, und im getönten Stil von iOS 18 bleiben Cover und Texte erkennbar. Neue Cover erscheinen auch im Widget.",
+      "Neu: Auf Wunsch erinnert dich die App, bevor sie abläuft und neu per Sideload installiert werden muss – einen Tag vorher oder bis zu 7 Tage (Einstellungen → Sideload).",
+      "Behoben: Tippst du während des Schauens auf eine Mitteilung zu einer neuen Folge, öffnet sich die Serie nach dem Schließen des Players, statt verloren zu gehen.",
+      "Startseite und Serienseite zeigen nach längerer Pause wieder den aktuellen Stand; die Serienseite lässt sich jetzt auch durch Herunterziehen aktualisieren."
     ]
   },
   {

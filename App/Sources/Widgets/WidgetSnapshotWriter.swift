@@ -18,6 +18,11 @@ final class WidgetSnapshotWriter {
     /// Zuletzt geschriebener Stand (mit `generatedAt` = distantPast), um unnötige Writes zu vermeiden.
     private var lastWritten: WidgetSnapshot?
     private var failedCovers = Set<String>()
+    /// Von welcher Adresse jedes gespeicherte Cover stammt.
+    private var coverSources: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "widget.coverSources") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "widget.coverSources") }
+    }
     private var writeTask: Task<Void, Never>?
     private var writeAgain = false
     private var bgTaskID = UIBackgroundTaskIdentifier.invalid
@@ -141,15 +146,22 @@ final class WidgetSnapshotWriter {
         for entry in entries {
             let name = Self.coverFileName(slug: entry.series.slug)
             let file = coversDir.appendingPathComponent(name)
-            guard let url = entry.series.coverURL, !FileManager.default.fileExists(atPath: file.path),
-                  !failedCovers.contains(name) else { continue }
+            // Neu laden, wenn die Serie inzwischen ein anderes Cover hat; das alte bleibt bis dahin.
+            guard let url = entry.series.coverURL, !failedCovers.contains(name),
+                  !FileManager.default.fileExists(atPath: file.path)
+                      || coverSources[name] != url.absoluteString else { continue }
             if await Self.downloadCover(from: url, to: file) {
                 downloaded = true
+                coverSources[name] = url.absoluteString
             } else {
                 failedCovers.insert(name)
             }
         }
-        if downloaded { write(makeSnapshot(entries: entries, coversDir: coversDir)) }
+        if downloaded {
+            write(makeSnapshot(entries: entries, coversDir: coversDir))
+            // Bei einem ersetzten Cover bleibt der Inhalt gleich, das Bild ist aber neu.
+            WidgetCenter.shared.reloadAllTimelines()
+        }
 
         removeUnusedCovers(in: coversDir, keeping: Set(entries.map { Self.coverFileName(slug: $0.series.slug) }))
     }

@@ -27,6 +27,7 @@ struct AniworldApp: App {
                 .environment(env.watcher)
                 .environment(env.stats)
                 .environment(env.streakReminders)
+                .environment(env.sideloadReminder)
                 .environment(env.network)
                 .environment(env.auth)
                 .environment(\.aniworld, env.service)
@@ -37,6 +38,8 @@ struct AniworldApp: App {
                         Task { await env.watcher.runIfDue() }
                         env.widgets.appBecameActive()
                         env.streakReminders.scheduleSoon()
+                        env.auth.checkExpiry()
+                        Task { await env.sideloadReminder.reschedule() }
                     case .background:
                         env.watcher.scheduleBackgroundRefresh()
                         env.widgets.flush()
@@ -62,6 +65,7 @@ struct AppEnvironment {
     let stats: WatchStatsStore
     let widgets: WidgetSnapshotWriter
     let streakReminders: StreakReminderScheduler
+    let sideloadReminder: SideloadReminderScheduler
     let network: NetworkStatus
     let auth: AniworldAuthStore
 
@@ -90,6 +94,7 @@ struct AppEnvironment {
             stats: stats,
             widgets: WidgetSnapshotWriter(stats: stats, library: library),
             streakReminders: StreakReminderScheduler(stats: stats, settings: settings),
+            sideloadReminder: SideloadReminderScheduler(settings: settings),
             network: network,
             auth: auth
         )

@@ -36,13 +36,15 @@ struct SeriesDetailView: View {
         case .series, nil: "Gesamten Fortschritt von „\(displaySummary.title)“ zurücksetzen?"
         }
     }
+    @Environment(\.scenePhase) private var scenePhase
     @State private var vm = SeriesDetailViewModel()
     @State private var descriptionExpanded = false
 
     private var displaySummary: SeriesSummary { vm.summary(fallback: series) }
     private var lastWatched: WatchEntry? { library.lastWatched(seriesSlug: series.slug) }
 
-    var body: some View {
+    /// Split into parts: as one expression it is too much for the compiler.
+    private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
@@ -56,9 +58,17 @@ struct SeriesDetailView: View {
             .background(alignment: .top) { backdrop }
         }
         .background(AppBackground())
+        .refreshable { await vm.refresh(series: series, service: service, downloaded: downloadedEpisodes) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await vm.refreshIfStale(series: series, service: service) } }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar { languageMenu }
+    }
+
+    private var pageWithDialogs: some View {
+        page
         .alert("Nicht alle Staffeln konnten geladen werden", isPresented: $markAllFailed) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -107,6 +117,10 @@ struct SeriesDetailView: View {
         } message: { _ in
             Text("Gesehen-Markierungen und Fortschritt werden entfernt, damit du von vorne schauen kannst. Downloads bleiben erhalten.")
         }
+    }
+
+    private var pageWithDownloadDialogs: some View {
+        pageWithDialogs
         .confirmationDialog(
             downloadPromptTitle,
             isPresented: downloadPromptBinding,
@@ -144,6 +158,10 @@ struct SeriesDetailView: View {
         } message: {
             Text("„Nur im WLAN herunterladen“ ist aktiv. Der Download startet automatisch, sobald du im WLAN bist.")
         }
+    }
+
+    var body: some View {
+        pageWithDownloadDialogs
         .task(id: series.slug) {
             await vm.load(series: series, preferredSeason: lastWatched?.episode.season, service: service,
                           downloaded: downloadedEpisodes)
