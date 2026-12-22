@@ -99,5 +99,8 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
 - Größere Aufgaben werden geplant und auf Sonnet-Subagents verteilt, die bei Bedarf Haiku-Agents für
   mechanische Hilfsarbeiten nutzen. Parallel arbeitende Agents bekommen eigene Worktrees und nur
   getrennte Dateien; ihre Ergebnisse landen im Feature-Branch der Aufgabe, nicht direkt auf `dev`.
-- `AniworldKit` lokal mit `swift build` / `swift test` prüfen. Die App selbst kompiliert nur in der
-  CI auf `main`, also UI-Code mit gut bekannten iOS-17-APIs schreiben.
+- `AniworldKit` lokal mit `swift build` / `swift test` prüfen. UI-Code mit gut bekannten iOS-17-APIs schreiben.
+- **App lokal bauen und durchtippen (vor jedem PR mit Änderungen an der App):** `scripts/local/isim.sh` für
+  Bedienung und Screenshots, `scripts/local/xtool.sh build` zum Kompilieren mit Apples SDK. Anleitung und Grenzen
+  in [CONTRIBUTING-AGENTS.md](CONTRIBUTING-AGENTS.md). Ehrlich angeben, was nur lokal und was auf dem Gerät
+  getestet ist. Releases baut weiterhin nur GitHub.

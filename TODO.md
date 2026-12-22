@@ -54,34 +54,40 @@
   - Startseite: Die Unterzeile unter den Postern (Genre) bleibt leer, weil die Klasse jetzt `v2-poster__sub` statt `v2-poster__meta` heißt.
   - Geprüft, kein Handlungsbedarf: Konto-Login. Die Login-Seite hat kein „Angemeldet bleiben“ mehr, aber die Anmeldung funktioniert laut Test auf dem Gerät seit Einführung ohne Abmeldungen; der Code ist seitdem unverändert.
 
-- [ ] **10. Downloads: bereits gesehene Folgen nicht laden und geräteübergreifend aufräumen** (enthält Punkt 16)
+- [x] **10. Downloads: bereits gesehene Folgen nicht laden und geräteübergreifend aufräumen** (enthält Punkt 16)
+  - Erledigt (2026-12-22), Auswahl-Logik mit Tests, noch nicht auf dem Gerät getestet: Nur ungesehene, nicht geladene Folgen; aufgeräumt wird nach dem Sync, beim Start und beim Einschalten der Option.
   - „Ganze Staffel laden“ lädt aktuell auch Folgen, die schon angeschaut wurden. Künftig nur die noch nicht gesehenen Folgen der Staffel laden.
   - Der Button heißt dann „Restliche Folgen laden“ (sobald schon Folgen gesehen sind; sonst weiter „Ganze Staffel laden“) und verschwindet, wenn nichts mehr zu laden ist.
   - Wurden Folgen auf einem anderen Gerät gesehen (per iCloud-Sync), liegen aber auf diesem Gerät noch als Download, sollen sie hier ebenfalls gelöscht werden, wenn „Gesehene Folgen automatisch löschen“ an ist.
   - Ursache (Code geprüft): Gelöscht wird nur im Player beim Verlassen einer Folge. Weder der Sync (`LibraryStore.apply(merged:)`) noch das Markieren als gesehen stößt ein Aufräumen an.
   - Beim Umsetzen beachten: nie die gerade laufende Folge löschen; Folgen, die nach dem Anschauen bewusst neu geladen wurden, behalten (Download-Datum neuer als „gesehen“); laufende/wartende Downloads gesehener Folgen abbrechen; Schwelle vereinheitlichen (gesehen gilt ab 90 % **oder** < 60 s Rest, gelöscht wird bisher nur ab 90 %).
 
-- [ ] **11. Bugfix: Sperrbildschirm-Player wird beim Streamen auf Chromecast nicht aktualisiert**
+- [x] **11. Bugfix: Sperrbildschirm-Player wird beim Streamen auf Chromecast nicht aktualisiert**
+  - Umgesetzt (2026-12-22), **auf iPhone und Chromecast zu prüfen**: Stille Tonspur läuft mit voller Lautstärke (bei 0 erkennt iOS sie evtl. nicht als Player), „verbindet“ endet auch beim Puffern, jede Statusmeldung des Fernsehers aktualisiert die Anzeige. Die eigentliche Ursache ist ohne Gerät nicht bewiesen; bleibt der Fehler, zuerst protokollieren.
   - Während auf einen Chromecast gestreamt wird, zeigt der Player auf dem Sperrbildschirm (bzw. im Kontrollzentrum) nicht den aktuellen Zustand des Fernsehers (Position, Play/Pause, Länge).
   - Korrektur zur alten Notiz: Position, Zustand und die Tasten werden im Code **schon** vom Fernseher übernommen (`PlayerViewModel.updateNowPlaying`, seit `94404df`). Die Android-Lösung (`CastAwarePlayer.kt`) behebt ein Problem, das es hier so nicht gibt, und taugt nur als Vergleich.
   - Wahrscheinliche Ursachen, auf dem Gerät zu prüfen: (a) Die lautlose Tonspur, die die App beim Casten wach hält (`SilentAudioKeepAlive`), läuft auch bei Pause weiter bzw. wird von iOS nicht als aktiver Player anerkannt; (b) die App wird im Hintergrund trotzdem angehalten; (c) die Verbindung bleibt auf „verbindet“ stehen, wenn der Fernseher beim Start puffert.
   - Zuerst Zustand/Phase protokollieren und den Fall nachstellen, dann beheben. Zusammen mit Punkt 14 umsetzen.
 
-- [ ] **12. Bugfix: Wechsel von Download auf Streamen findet keinen Hoster**
+- [x] **12. Bugfix: Wechsel von Download auf Streamen findet keinen Hoster**
+  - Erledigt (2026-12-22), noch nicht auf dem Gerät getestet: „Quelle“ im Optionen-Menü und automatischer Wechsel auf den Online-Stream bei defektem Download.
   - Wechselt man mitten in einer heruntergeladenen Folge auf Streamen, findet die App keinen Hoster. Erst nach Löschen und erneutem Herunterladen der Folge funktioniert es wieder.
   - Ursache (Code geprüft): Der Player nimmt immer zuerst die lokale Datei und leert dabei die Hosterliste. „Erneut versuchen“ und „Anderen Hoster versuchen“ landen deshalb wieder bei derselben Datei; ein defekter Download kann nie auf Streamen ausweichen.
   - Im Optionen-Menü „Online streamen“ / „Download abspielen“ anbieten, Position beibehalten, Hoster frisch laden. Lässt sich die lokale Datei nicht abspielen, bei Verbindung automatisch auf Streamen ausweichen.
 
-- [ ] **13. Bugfix: Heruntergeladene Folge lässt sich nicht auf Chromecast abspielen**
+- [x] **13. Bugfix: Heruntergeladene Folge lässt sich nicht auf Chromecast abspielen**
+  - Erledigt (2026-12-22), noch nicht mit einem Chromecast getestet: HLS-Downloads werden fürs Casten online geladen.
   - Beim Casten einer heruntergeladenen Folge meldet die App, der Stream könne nicht abgespielt werden, weil es den Hoster nicht gibt – obwohl der Hoster existiert.
   - Ursache (Code geprüft): HLS-Downloads (`.movpkg`) sind ein Apple-Format, das der Chromecast nicht versteht. Die App sucht darin eine Playlist und schickt sie an den Fernseher; scheitert der, erscheint die unpassende Hoster-Meldung.
   - MP4-Downloads weiter aus der lokalen Datei streamen; bei HLS-Downloads fürs Casten automatisch den Online-Stream holen (nutzt Punkt 12). Ohne Internet eine verständliche Meldung zeigen.
 
-- [ ] **14. Sperrbildschirm-Anzeige beim Streamen überarbeiten**
+- [x] **14. Sperrbildschirm-Anzeige beim Streamen überarbeiten**
+  - Umgesetzt (2026-12-22), noch nicht auf dem Gerät getestet: Zeit steht beim Puffern, gespeichertes Cover, erneuter Versuch nach Fehlern, Gerätename beim Casten.
   - Die Anzeige auf dem Sperrbildschirm bzw. im Kontrollzentrum beim Streamen (Titel, Cover, Position, Steuerung) prüfen und verbessern. Hängt mit Punkt 11 (Chromecast) zusammen.
   - Gefunden: Beim Puffern gilt die Wiedergabe als laufend, die Zeit läuft also weg; das Cover fehlt offline und wird nach einem fehlgeschlagenen Laden nicht erneut geholt (kein Rückgriff auf das gespeicherte Cover); beim Casten fehlt ein Hinweis auf den Fernseher.
 
-- [ ] **15. Bugfix: Manche Widgets werden nicht richtig angezeigt**
+- [x] **15. Bugfix: Manche Widgets werden nicht richtig angezeigt**
+  - Erledigt (2026-12-22), in isim auf dem kleinen iPhone geprüft; der getönte Stil ist nur auf dem Gerät prüfbar.
   - Einige Widgets werden falsch oder unvollständig dargestellt. Betroffene Widget-Größen und Inhalte prüfen und korrigieren.
   - Rechnerisch zu hoch für den Platz (Code geprüft, Screenshots vom Gerät fehlen noch): „Weiterschauen“ mittel, sobald ein Eintrag „Nächste Folge“ zeigt (ca. 161 pt bei 158 pt Höhe); „Streak“ klein mit zweizeiligem Hinweis; „Statistik“ groß und „Weiterschauen“ groß auf kleinen iPhones.
   - Getönte/transparente Startbildschirme (ab iOS 18) prüfen: Cover und Farbverläufe sind dafür nicht vorbereitet und können als einfarbige Flächen erscheinen.
@@ -89,51 +95,61 @@
 
 - [x] **16. Bugfix: Auf anderem Gerät gesehene Folgen werden nicht gelöscht** – doppelt, vollständig in Punkt 10 enthalten.
 
-- [ ] **17. Bugfix: Helligkeits-/Lautstärke-Wischen löst beim Öffnen von Kontrollzentrum oder Mitteilungen aus**
+- [x] **17. Bugfix: Helligkeits-/Lautstärke-Wischen löst beim Öffnen von Kontrollzentrum oder Mitteilungen aus**
+  - Erledigt (2026-12-22), noch nicht auf dem Gerät getestet.
   - Wischt man vom oberen Bildschirmrand nach unten, um Kontrollzentrum oder Mitteilungen zu öffnen, ändert der Player gleichzeitig Helligkeit bzw. Lautstärke.
   - Zwei Stufen: Wischgesten, die am oberen oder unteren Rand beginnen (Safe Area, mindestens ca. 50 pt), lösen die Steuerung nicht aus. Wird die App während oder kurz nach einer Wischgeste inaktiv (genau das passiert beim Öffnen des Kontrollzentrums), die Geste abbrechen und den Wert von vor der Geste wiederherstellen.
   - Gilt auch für die Fernseher-Lautstärke in der Cast-Ansicht.
 
-- [ ] **18. Player: Bei offenem Seitenmenü den ganzen Player verschieben statt zweiter Steuerung**
+- [x] **18. Player: Bei offenem Seitenmenü den ganzen Player verschieben statt zweiter Steuerung**
+  - Erledigt (2026-12-22), in isim im Querformat geprüft.
   - Öffnet man das Seitenmenü (Optionen, Intro-/Outro-Editor, Folgenliste), erscheint links eine zweite, kleine Steuerung über der normalen (Folge von Punkt 4).
   - Wie auf Android (Commit `24662eb` im Android-Repo) den kompletten Player – Bild, Gesten, Steuerung, Hinweise – in die Fläche links neben dem Menü schieben. Er bleibt dort normal bedienbar, auch während man ein Intro festlegt. Die Zusatzsteuerung und die Abdunklung entfallen.
   - Beachten: Steuerung bleibt bei offenem Menü eingeblendet; die feinen ±1-s-Schritte wandern in den Intro-/Outro-Editor; auf kleinen iPhones (links nur ca. 300 pt) Abstände und obere Leiste verkleinern; im Hochformat das Menü von unten unter dem Bild anzeigen.
 
-- [ ] **19. Player: Intro-Dauer pro Folge bzw. Serie festlegen**
+- [x] **19. Player: Intro-Dauer pro Folge bzw. Serie festlegen**
+  - Erledigt (2026-12-22) samt Merge-Tests. **Android muss das neue, optionale Feld `introLengths` noch nachziehen.**
   - Die Länge des manuellen Intro-Sprungs lässt sich nur global in den Einstellungen ändern. Im Intro-/Outro-Menü soll sie zusätzlich für die Folge oder die ganze Serie einstellbar sein. So lassen sich auch Intros überspringen, die in jeder Folge zu einer anderen Zeit starten.
   - Reihenfolge: Folge → Serie → globale Einstellung. Festgelegte Start-/Endzeiten gehen weiter vor.
   - Der Sprung-Button erscheint bisher nur in den ersten 4 Minuten. Ist für die Serie eine eigene Dauer gesetzt, bleibt er mit der Steuerung sichtbar, bis er benutzt wurde.
   - Speicherung mit iCloud-Sync, als eigener optionaler Eintrag. Das Sync-Format wird mit der Android-App geteilt: ältere Versionen müssen die Datei weiter lesen können; Android danach nachziehen. Merge-Tests ergänzen.
 
-- [ ] **20. Datensicherheit: Unlesbare Dateien nicht überschreiben**
+- [x] **20. Datensicherheit: Unlesbare Dateien nicht überschreiben**
+  - Erledigt (2026-12-22) mit Tests.
   - Kann die App `library.json`, `stats.json` oder die Download-Liste (`index.json`) einmal nicht lesen, startet sie leer und überschreibt die alte Datei beim nächsten Speichern. Favoriten, Verlauf, Statistik bzw. Downloads wären weg.
   - Unlesbare Datei vorher als Kopie sichern, einzelne defekte Einträge überspringen statt alles zu verwerfen und bei der Bibliothek die letzte Sicherung anbieten.
 
-- [ ] **21. Bugfix: Nächste Folge aus der Downloads-Liste überspringt nicht geladene Folgen**
+- [x] **21. Bugfix: Nächste Folge aus der Downloads-Liste überspringt nicht geladene Folgen**
+  - Erledigt (2026-12-22) mit Tests: Online die echte Folgenliste, offline nur die direkt folgende geladene Folge, bei einer Lücke ein Hinweis.
   - Aus „Downloads“ gestartet kennt der Player nur die geladenen Folgen. Sind z. B. Folge 1 und 3 geladen, spielt er nach Folge 1 direkt Folge 3 und behandelt die Liste als ganze Staffel.
   - Online die echte Folgenliste nehmen. Offline zur nächsten geladenen Folge gehen und bei einer Lücke vorher darauf hinweisen.
   - Gleiches Thema: „Nächste Folge“ in „Weiterschauen“ startet offline die bereits gesehene Folge von vorn, statt die nächste geladene Folge zu nehmen.
 
-- [ ] **22. Bugfix: „Ganze Serie als gesehen markieren“ markiert auch noch nicht erschienene Folgen**
+- [x] **22. Bugfix: „Ganze Serie als gesehen markieren“ markiert auch noch nicht erschienene Folgen**
+  - Erledigt (2026-12-22).
   - Beim Markieren der Staffel werden „Demnächst“-Folgen ausgelassen, bei der ganzen Serie nicht. Sie gelten nach Erscheinen als gesehen, und mit Punkt 10 würden sie auch nicht mehr geladen.
 
-- [ ] **23. Player: Unterbrechungen durch Anrufe, Wecker oder Siri behandeln**
+- [x] **23. Player: Unterbrechungen durch Anrufe, Wecker oder Siri behandeln**
+  - Umgesetzt (2026-12-22), noch nicht auf dem Gerät getestet.
   - Die App reagiert nicht auf Audio-Unterbrechungen. Nach einem Anruf bleibt die Folge pausiert, und beim Casten kann die Wachhalte-Tonspur (Punkt 11) stehen bleiben.
   - Nach dem Ende weiterspielen, wenn iOS das vorsieht und vorher abgespielt wurde.
 
-- [ ] **24. Chromecast: Verbindung und Bedienung robuster machen**
+- [x] **24. Chromecast: Verbindung und Bedienung robuster machen**
+  - Umgesetzt (2026-12-22), noch nicht mit einem Chromecast getestet: bis zu vier neue Verbindungsversuche, Befehle werden nachgeholt, Server startet im Hintergrund und endet mit dem Casten, neue Adresse nach WLAN-Wechsel.
   - Kurze WLAN-Aussetzer beenden das Casten nach etwa 20 s; einmal automatisch neu verbinden und an der Position weitermachen.
   - Play/Pause direkt nach dem Start geht verloren, obwohl die Anzeige umschaltet; bis der Fernseher bereit ist, merken und nachholen.
   - Der lokale Streaming-Server wird nie beendet und bleibt nach dem Casten im WLAN erreichbar; beim Beenden schließen. Nach einem WLAN-Wechsel neu starten.
   - Der Server-Start kann die Oberfläche bis zu 2 s blockieren.
   - In der Cast-Ansicht und auf dem Fernseher fehlt teils das Cover (gespeichertes bzw. aktuelles Cover nutzen).
 
-- [ ] **25. Downloads: Löschen und Speicherplatz absichern**
+- [x] **25. Downloads: Löschen und Speicherplatz absichern**
+  - Erledigt (2026-12-22), noch nicht auf dem Gerät getestet: Laufende Folge wird erst nach dem Schließen gelöscht, ohne erreichbaren Ordner wird nichts gelöscht, unter 500 MB frei startet kein Download.
   - Eine Folge, die gerade läuft (auch Bild-in-Bild), lässt sich löschen, was die Wiedergabe abbrechen kann; vorher warnen bzw. erst danach löschen.
   - Ist der Download-Ordner nicht erreichbar, gelten Folgen trotzdem als geladen, und ein Löschen entfernt nur den Listeneintrag (die Datei taucht später wieder auf). Zustand anzeigen und Löschen dann sperren.
   - Vor dem Laden einer Staffel den freien Speicherplatz prüfen.
 
-- [ ] **26. Kleinere Fehler aus der App-Prüfung**
+- [x] **26. Kleinere Fehler aus der App-Prüfung**
+  - Erledigt (2026-12-22) bis auf einen Rest: „Angemeldet“ verschwindet nur, wenn das Anmelde-Cookie abgelaufen ist. Beendet der Server die Sitzung vorher, merkt die App es nicht.
   - „Nächste Folge“ markiert die aktuelle Folge immer als gesehen, auch nach einer Minute. Nur markieren, wenn sie weit genug geschaut wurde.
   - „Erneut versuchen“ im Player benutzt alte Hoster-Links, die abgelaufen sein können; Liste neu laden.
   - Antippen einer Mitteilung öffnet die Serie, ohne auf laufenden Player oder offene Fenster zu achten; wie Widget-Links zurückstellen.
@@ -142,32 +158,28 @@
   - Während des Pufferns gibt es keine Pause-Taste.
   - Scrubben beim Casten bewegt kurz den lokalen Player mit.
 
-- [ ] **27. App lokal unter Linux bauen (xtool) statt nur auf dem GitHub-Server**
-  - Ziel: UI-Code vor dem Release wirklich kompilieren und Test-IPAs ohne GitHub-Minuten bauen. Bisher fällt ein Kompilierfehler in der App erst beim Release-Build auf.
-  - Getestet (2026-12-22, xtool 2.0.0-beta.5, Container `swift:6.4`): XcodeGen 2.49.1 lässt sich unter Linux bauen und erzeugt unser Projekt; xtool erkennt Projekt und Schema und löst die Pakete auf. Danach bricht es ab, weil Xcode fehlt. **Ob die App damit wirklich baut, ist noch offen.**
-  - Nötig vom User: Xcode 27.1 (`.xip`) mit Apple-ID von developer.apple.com laden und die Lizenz annehmen (geht nicht automatisch). Danach `xtool xcode install --slim <Datei>`. Eine Anmeldung in xtool braucht es nur zum Signieren/Installieren, nicht zum Bauen (noch zu bestätigen).
-  - `xtool.yml`: `version: 1`, `project: AniworldIOS.xcodeproj`, `scheme: AniworldIOS`. Bauen mit `xcodegen generate` und `xtool dev build -c release --ipa`. Im Container müssen `USER` und `LOGNAME` gesetzt sein, sonst legt XcodeGen kein Projekt an.
-  - Bekanntes Risiko: Release-Builds mit Widget-Erweiterung brechen beim Entfernen der Symbole ab (xtool-Issue 497, offen). Ausweg: Debug-Build oder `STRIP_SWIFT_SYMBOLS=NO` für das Widget. Prüfen: App Group in App **und** Widget-Signatur, App-Icon, Widgets starten auf dem Gerät.
-  - Klappt es: Skript für den lokalen Build anlegen und die Schritte in `AGENTS.md` / `CONTRIBUTING-AGENTS.md` festhalten. Der Release-Build bleibt auf GitHub, bis xtool 2.0 stabil ist und eine lokale IPA auf dem Gerät geprüft wurde; Änderungen an der Pipeline nur nach Rückfrage.
+- [x] **27. App lokal unter Linux bauen (xtool) statt nur auf dem GitHub-Server**
+  - Erledigt (2026-12-22): `scripts/local/xtool.sh` baut die ganze App samt Widgets mit Xcode 27.1 und xtool 2.0.0-beta.5 in rund 3 Minuten. Anleitung in `CONTRIBUTING-AGENTS.md`. Er hat gleich einen Fehler gefunden, an dem sonst erst der Release-Build gescheitert wäre.
+  - Ohne unsere beiden Wrapper-Skripte klappt es mit der Beta nicht (leere Dateiliste bei `libtool`, Absturz von `strip` beim Widget, xtool-Issue 497). Bei einer neuen xtool-Version prüfen, ob sie noch nötig sind.
+  - Offen: Die App Group fehlt in der Signatur der lokalen IPA, Widgets bleiben damit evtl. leer; und die IPA lief noch auf keinem Gerät. Releases baut deshalb weiter GitHub.
 
-- [ ] **28. App lokal testen, bevor sie aufs iPhone kommt (wie bei Android)**
-  - Ziel: Agents starten die App selbst, tippen sich durch und prüfen Screenshots, damit kleine Fehler vor dem Test auf dem Gerät auffallen.
-  - Apples iOS-Simulator läuft nur auf dem Mac, xtool kann ihn unter Linux nicht starten.
-  - Kandidat: [isim](https://github.com/kolabs-dev/isim) 0.36.0 (Apache-2.0), ein Nachbau des Simulators für Linux. Laut Doku baut er Xcode-Projekte ohne Xcode, lässt sich per Skript bedienen, macht Screenshots und zeigt auch Widgets, Mitteilungen und Kontrollzentrum. Junges Projekt von Dritten, daher nur im Container ohne Zugriff auf private Dateien benutzen.
-  - Stand: Container und Projektkopie sind vorbereitet, **der Bau unserer App damit ist noch nicht getestet**. SwiftUI ist laut Doku nur zu etwa drei Vierteln abgedeckt. Fehlt etwas in isim, nicht die App dafür umbauen.
-  - Geht es: Skript für Bauen, Starten und Screenshots der wichtigsten Seiten (klein, groß, iPad, Widgets) anlegen und in `AGENTS.md` festhalten.
-  - Ausweichweg: Test im echten Simulator auf dem GitHub-Mac-Runner. Das Repo ist öffentlich, Standard-Runner sind dafür laut GitHub kostenlos (der Hinweis „privates Repo, 10x“ in `AGENTS.md` ist überholt). Neuer Workflow nur nach Rückfrage.
+- [x] **28. App lokal testen, bevor sie aufs iPhone kommt (wie bei Android)**
+  - Erledigt (2026-12-22) mit [isim](https://github.com/kolabs-dev/isim) 0.36.0 im Container: `scripts/local/isim.sh` baut die App, bedient sie per Skript und macht Screenshots, auch von Widgets. Anleitung in `CONTRIBUTING-AGENTS.md`.
+  - Grenzen: HLS-Streams laufen nicht (Testvideo), einige Symbole fehlen, und isim übersieht Fehler, die Apples Compiler meldet. Fehlt etwas in isim, nicht die App dafür umbauen.
   - Bleibt immer beim echten Gerät: Chromecast, Sperrbildschirm, iCloud-Sync, Hoster-Wiedergabe, Sideload-Signatur.
 
-## Plan für die nächste Version (0.7.0)
+- [x] **29. Erinnerung vor dem Ablauf der Sideload-Signatur**
+  - Erledigt (2026-12-22) mit Tests, Mitteilung noch nicht auf dem Gerät getestet: optional, 1 Tag vorher (bis zu 7 einstellbar), nicht nachts.
+  - Das Datum steht im Profil der installierten App. Beim Erneuern in AltStore/SideStore ohne Neuinstallation bleibt dort vermutlich das alte stehen, dafür gibt es einen Knopf in den Einstellungen.
 
-> Aus der Durchsicht der ganzen App vom 2026-12-22. Die Ursachen stammen aus dem Lesen des Codes; was auf dem Gerät geprüft werden muss, steht dabei. Pro Schritt ein eigener Feature-Branch mit PR nach `dev`, Patchnotes im selben Commit.
+- [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
+  - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
+  - Dagegen spricht: Die Beschreibungen auf aniworld.to sind deutsch, die Seite richtet sich an deutsche Nutzer. Erst angehen, wenn jemand danach fragt.
+  - Umfang: alle App-Texte in einen String-Katalog, Widgets und Mitteilungen, Patchnotes zweisprachig, dazu README und Anleitungen im Repo.
 
-1. **Lokal bauen und testen (28, 27)** zuerst, damit jeder weitere Schritt vor dem Gerätetest auffällt: erst isim ausprobieren (braucht kein Xcode), dann xtool, sobald die Xcode-Datei da ist. Klappt beides nicht, geht es mit 2 weiter.
-2. **Datensicherheit (20)**: klein, verhindert Datenverlust.
-3. **Player-Bedienung (17, 18, 19)**: Randgesten, dann Player verschieben, dann Intro-Dauer im selben Menü. 19 ändert das Sync-Format, daher mit Tests in `AniworldSyncLogicTests`.
-4. **Download ↔ Streamen ↔ Cast (12, 13)**: 12 zuerst, 13 baut darauf auf.
-5. **Downloads aufräumen (22, 10, 21, 25)**: 22 vor 10, damit nicht erschienene Folgen nicht als gesehen gelten; 10 löscht Dateien und braucht Tests für die Auswahl-Logik.
-6. **Sperrbildschirm und Cast (11, 14, 23, 24)**: braucht Tests auf iPhone und Chromecast.
-7. **Widgets (15)**: am besten mit Screenshots der falsch angezeigten Widgets.
-8. **Kleinere Fehler (26)**, danach Test-IPA auf dem Gerät und Release nach Freigabe.
+## Plan für die nächste Version (0.6.1)
+
+> Überwiegend Fehlerbehebungen aus der Durchsicht vom 2026-12-22. Der Code ist fertig (Punkte 10–29), es fehlen:
+
+1. **Test auf dem Gerät** mit einer Test-IPA: Chromecast (11, 13, 24), Sperrbildschirm (11, 14), Kontrollzentrum im Player (17), Anruf/Wecker (23), Download ↔ Stream (12), Widgets im getönten Stil (15), Mitteilung (29).
+2. **PR nach `dev`**, danach Release 0.6.1 nach Freigabe.
