@@ -13,7 +13,7 @@
       "bundleIdentifier": "com.aniworldios.app",
       "developerName": "AniWorld iOS Contributors",
       "subtitle": "Anime streamen mit nativem Player",
-      "localizedDescription": "Nativer iOS-Client für aniworld.to: Suche, Serien, Staffeln und Filme, Sprachwahl (GerDub/GerSub/EngSub), Hoster VOE und Vidmoly mit Fallback, Bild-in-Bild, AirPlay, Intro überspringen, Autoplay der nächsten Folge, Weiterschauen und Favoriten. Alles wird lokal gespeichert.",
+      "localizedDescription": "Nativer iOS-Client für aniworld.to: Suche, Serien, Staffeln und Filme, Sprachwahl (GerDub/GerSub/EngSub), Hoster VOE und Vidmoly mit Fallback, Downloads, Chromecast, AirPlay, Bild-in-Bild, Intro überspringen, Weiterschauen, Favoriten, Widgets und optionaler iCloud-Sync. Alles bleibt auf deinem Gerät bzw. in deinem iCloud Drive.",
       "iconURL": "https://raw.githubusercontent.com/Emanschi/aniworld-ios/main/App/Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "#8B5CF6",
       "category": "entertainment",

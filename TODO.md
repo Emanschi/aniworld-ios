@@ -196,9 +196,6 @@
   - Dagegen spricht: Die Beschreibungen auf aniworld.to sind deutsch, die Seite richtet sich an deutsche Nutzer. Erst angehen, wenn jemand danach fragt.
   - Umfang: alle App-Texte in einen String-Katalog, Widgets und Mitteilungen, Patchnotes zweisprachig, dazu README und Anleitungen im Repo.
 
-## Plan für die nächste Version (0.6.1)
+## Version 0.6.1
 
-> Überwiegend Fehlerbehebungen aus der Durchsicht vom 2026-12-22. Der Code ist fertig (Punkte 10–29 und 31–33), es fehlen:
-
-1. **Test auf dem Gerät** mit einer Test-IPA: Chromecast (11, 13, 24), Sperrbildschirm (11, 14), Kontrollzentrum im Player (17), Anruf/Wecker (23), Download ↔ Stream (12), Widgets im getönten Stil (15), Mitteilung (29).
-2. **PR nach `dev`**, danach Release 0.6.1 nach Freigabe.
+> Fertig: Punkte 10–29 und 31–33. Test-IPA am 2026-12-23 vom Nutzer auf dem iPhone getestet und freigegeben. Offen nach dem Release: Widgets aus der Release-IPA ansehen (die lokale Test-IPA kann sie nicht zuverlässig zeigen).
