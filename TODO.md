@@ -205,6 +205,10 @@
   - Vermutung: aniworld.to bzw. dessen Schutz (DDoS-Guard) antwortet zeitweise anders. Nicht belegt.
   - Beim nächsten Mal: Bild der Fehlermeldung mit der kleinen Zeile darunter machen, dann prüfen, ob es nach dem Beenden und Neustarten der App weg ist. Zeigt sich ein Muster, kann die App von selbst mit einer neuen Verbindung nachfragen.
 
+- [x] **37. „Fehler melden“ mit Bericht der App**
+  - Letzte 100 Schritte und Fehler, höchstens 7 Tage, nur auf dem Gerät (`EventLog.swift`). Der Nutzer sieht den Bericht und schickt ihn selbst als GitHub-Issue ab. Bewusst kein automatisches Senden: Das bräuchte eine Zustimmung und einen Schlüssel in der App.
+  - Neue Schritte mit `EventLog.shared.add("…")` eintragen. Der Text ist ein `StaticString`, damit keine Titel oder Suchbegriffe hineinkommen.
+
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
   - Dagegen spricht: Die Beschreibungen auf aniworld.to sind deutsch, die Seite richtet sich an deutsche Nutzer. Erst angehen, wenn jemand danach fragt.
@@ -216,4 +220,4 @@
 
 ## Version 0.6.2
 
-> Fertig und auf dem iPhone geprüft: Punkte 34 und 35. Offen zum Beobachten: 36. Dazu der Neuigkeiten-Text für AltStore/SideStore.
+> Fertig und auf dem iPhone geprüft: Punkte 34, 35 und 37. Offen zum Beobachten: 36. Dazu der Neuigkeiten-Text für AltStore/SideStore.

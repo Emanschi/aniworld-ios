@@ -38,7 +38,8 @@
 
 **Datenschutz:** Kein Account nötig (ein kostenloses aniworld.to-Konto ist optional), keine eigenen Server, kein Tracking. Alles bleibt auf deinem Gerät
 bzw. in deinem eigenen iCloud Drive. Die App spricht nur mit aniworld.to, den Hostern und für den
-Update-Hinweis mit der GitHub-API.
+Update-Hinweis mit der GitHub-API. Für „Fehler melden“ merkt sie sich die letzten Schritte und Fehler bis zu
+7 Tage auf dem Gerät, ohne Serien, Suchbegriffe oder Konto. Gesendet wird davon nur, was du selbst abschickst.
 
 ## Installation
 

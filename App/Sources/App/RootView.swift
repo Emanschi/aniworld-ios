@@ -3,6 +3,9 @@ import AniworldKit
 
 /// Tab bar shell.
 struct RootView: View {
+    private enum AppTab { case home, search, history, favorites, settings }
+
+    @State private var selectedTab = AppTab.home
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(LibrarySyncService.self) private var sync
     @Environment(EpisodeWatcher.self) private var watcher
@@ -43,19 +46,33 @@ struct RootView: View {
     }
 
     private var tabs: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             HomeView()
                 .tabItem { Label("Start", systemImage: "house.fill") }
+                .tag(AppTab.home)
             SearchView()
                 .tabItem { Label("Suche", systemImage: "magnifyingglass") }
+                .tag(AppTab.search)
             HistoryView()
                 .tabItem { Label("Weiterschauen", systemImage: "play.circle.fill") }
+                .tag(AppTab.history)
             FavoritesView()
                 .tabItem { Label("Favoriten", systemImage: "heart.fill") }
+                .tag(AppTab.favorites)
             SettingsView()
                 .tabItem { Label("Einstellungen", systemImage: "gearshape.fill") }
+                .tag(AppTab.settings)
         }
         .tint(Theme.accent)
+        .onChange(of: selectedTab) { _, tab in
+            switch tab {
+            case .home: EventLog.shared.add("Start geöffnet")
+            case .search: EventLog.shared.add("Suche geöffnet")
+            case .history: EventLog.shared.add("Weiterschauen geöffnet")
+            case .favorites: EventLog.shared.add("Favoriten geöffnet")
+            case .settings: EventLog.shared.add("Einstellungen geöffnet")
+            }
+        }
         // Not a fullScreenCover: while Picture in Picture plays, the player stays mounted (so the
         // AVPlayer / AVPlayerLayer survive) but is invisible and does not take touches.
         .overlay {

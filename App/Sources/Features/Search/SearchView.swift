@@ -60,12 +60,14 @@ final class SearchViewModel {
             }
             phase = .loading
             do {
+                EventLog.shared.add("Suche gestartet")
                 let found = try await service.search(trimmed)
                 if Task.isCancelled { return }
                 results = found
                 phase = .loaded
             } catch {
                 if Task.isCancelled { return }
+                EventLog.shared.add("Suche fehlgeschlagen", error: error)
                 results = []
                 phase = .failed(error)
             }
@@ -101,6 +103,7 @@ final class SearchViewModel {
         } catch {
             guard token == searchToken, !Task.isCancelled else { return }
             isLoadingMore = false
+            EventLog.shared.add("Suche nach Genre fehlgeschlagen", error: error)
             results = []
             phase = .failed(error)
         }

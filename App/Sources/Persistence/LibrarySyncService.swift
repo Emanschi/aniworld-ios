@@ -340,6 +340,7 @@ final class LibrarySyncService {
                 defaults.set(now, forKey: Self.lastSyncKey)
             }
         } catch {
+            EventLog.shared.add("Synchronisierung fehlgeschlagen", error: error)
             lastError = error.localizedDescription
             if let syncError = error as? SyncError, case .folderDownloading = syncError { pending += 1 }
         }

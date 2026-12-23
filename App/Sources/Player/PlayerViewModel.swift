@@ -435,6 +435,7 @@ final class PlayerViewModel {
         } catch {
             guard gen == generation, !Task.isCancelled, !(error is CancellationError) else { return }
             if let a = error as? AniworldError, a == .cancelled { return }
+            EventLog.shared.add("Folge konnte nicht geladen werden", error: error)
             if let a = error as? AniworldError, case .cloudflareChallenge = a {
                 isVerificationRequired = true
                 state = .error(Self.message(for: error))
@@ -483,6 +484,7 @@ final class PlayerViewModel {
                         offline: Bool = false) {
         sampleDataUsage()
         lastLoggedBytes = 0
+        if offline { EventLog.shared.add("Wiedergabe startet (Download)") } else { EventLog.shared.add("Wiedergabe startet", hoster: stream.hoster) }
         removeItemObservers()
         recorder?.prepare(WatchSessionRecorder.Context(
             series: series, episode: episode, language: language ?? stream.language,
@@ -518,6 +520,7 @@ final class PlayerViewModel {
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let status = item.status
             let message = item.error?.localizedDescription
+            if status == .failed { EventLog.shared.add("Wiedergabe fehlgeschlagen", error: item.error) }
             Task { @MainActor in self?.itemStatusChanged(status, message: message, gen: gen) }
         }
         endObserver = NotificationCenter.default.addObserver(
@@ -528,7 +531,9 @@ final class PlayerViewModel {
         failObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main
         ) { [weak self] note in
-            let message = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            EventLog.shared.add("Wiedergabe abgebrochen", error: error)
+            let message = error?.localizedDescription
             MainActor.assumeIsolated { self?.handlePlaybackFailure(message: message, gen: gen) }
         }
         player.replaceCurrentItem(with: item)
@@ -621,6 +626,7 @@ final class PlayerViewModel {
                 }
                 guard gen == self.generation, !self.isShutdown else { return }
                 if let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 { self.duration = d; self.recomputeSkipTimes() }
+                EventLog.shared.add("Wiedergabe läuft")
                 self.state = .playing
                 self.readyForSaving = true
                 self.evaluateIntroPrompt()
