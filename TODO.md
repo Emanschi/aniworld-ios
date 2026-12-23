@@ -220,4 +220,4 @@
 
 ## Version 0.6.2
 
-> Fertig und auf dem iPhone geprüft: Punkte 34 und 35. Fertig, noch nicht auf dem iPhone geprüft: 37. Offen zum Beobachten: 36. Dazu der Neuigkeiten-Text für AltStore/SideStore.
+> Fertig und auf dem iPhone geprüft: Punkte 34, 35 und 37. Offen zum Beobachten: 36. Dazu der Neuigkeiten-Text für AltStore/SideStore.

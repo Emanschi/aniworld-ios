@@ -8,6 +8,7 @@
       "Fehler kannst du jetzt mit einem fertigen Bericht melden."
     ],
     "notes": [
+      "Warum heute schon das zweite Update? Kurz nach 0.6.1 fielen zwei Fehler auf: Widgets blieben nach dem Installieren mit iloader leer, und der Streak ließ sich durch bloßes Vorspulen verlängern. Beides ist behoben, darauf solltest du nicht bis zum nächsten großen Update warten.",
       "Neu: „Fehler melden“ in den Einstellungen und direkt bei Fehlern. Der Bericht zeigt die letzten Schritte und Fehler der App, ohne Serien, Suchbegriffe oder Konto. Du siehst ihn vorher ganz, und nur du schickst ihn ab.",
       "Behoben: Die Widgets bleiben nach dem Installieren mit iloader nicht mehr leer. Öffne die App danach einmal, dann füllen sie sich.",
       "Die Widget-Auswahl zeigt deine eigenen Serien mit Cover statt Beispielen, sobald du etwas geschaut hast.",
