@@ -200,9 +200,10 @@
 - [x] **35. Streak nur für wirklich geschaute Folgen**
   - Eine Folge zählt ab 90 % Position, wenn mindestens 70 % (ohne übersprungenes Intro) wirklich gelaufen sind (`EpisodeWatchProgress.swift`). Jede Stelle zählt einmal, frühere Sitzungen der letzten 30 Tage zählen mit. Gilt auch für „beendete Folgen“ in der Statistik. Die Android-App sollte dieselbe Regel nehmen.
 
-- [ ] **36. Offizielles 0.6.1: Startseite leer, Suche mit Fehler 404 (Test-IPA geht)**
-  - Netzwerk- und Lesecode sind in 0.6.0 und 0.6.1 gleich. Einziger gefundener Unterschied zur Test-IPA: SwiftSoup 2.15.1 statt 2.14.3; jetzt fest auf 2.15.1. Den 404 der Suche erklärt das nicht.
-  - Nächster Schritt: Log des iPhones per USB mitlesen, während das offizielle 0.6.1 läuft.
+- [ ] **36. Beobachten: Startseite leer, Suche mit Fehler 404 (offizielles 0.6.1, 2026-12-23)**
+  - Trat mehrmals auf und verschwand von selbst: Dieselbe IPA lief kurz danach wieder, im Log des iPhones waren alle 31 Antworten 200. Es liegt also nicht am Build und nicht an SwiftSoup (trotzdem jetzt fest auf 2.15.1, damit Test und Release gleich sind).
+  - Vermutung: aniworld.to bzw. dessen Schutz (DDoS-Guard) antwortet zeitweise anders. Nicht belegt.
+  - Beim nächsten Mal: Bild der Fehlermeldung mit der kleinen Zeile darunter machen, dann prüfen, ob es nach dem Beenden und Neustarten der App weg ist. Zeigt sich ein Muster, kann die App von selbst mit einer neuen Verbindung nachfragen.
 
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
