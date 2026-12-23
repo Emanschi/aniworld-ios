@@ -54,6 +54,7 @@ final class SeriesDetailViewModel {
             episodesPhase = .loading
         }
         do {
+            EventLog.shared.add("Serienseite geöffnet")
             let loaded = try await service.seriesDetail(slug: series.slug)
             if Task.isCancelled { return }
             if isOffline {
@@ -79,6 +80,7 @@ final class SeriesDetailViewModel {
             }
         } catch {
             if Task.isCancelled { return }
+            EventLog.shared.add("Serienseite fehlgeschlagen", error: error)
             if !downloaded.isEmpty {
                 showOffline(series: series, downloaded: downloaded, preferredSeason: preferredSeason)
             } else if !isOffline {
@@ -143,6 +145,7 @@ final class SeriesDetailViewModel {
             if selectedSeason == number { episodesPhase = .loaded }
         } catch {
             if Task.isCancelled { return }
+            EventLog.shared.add("Folgenliste fehlgeschlagen", error: error)
             if selectedSeason == number { episodesPhase = .failed(error) }
         }
     }

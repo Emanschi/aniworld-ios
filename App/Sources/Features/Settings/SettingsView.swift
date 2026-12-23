@@ -44,6 +44,11 @@ struct SettingsView: View {
                     Button { replayTutorial = true } label: {
                         SettingsRowLabel(title: "Tutorial ansehen", icon: "graduationcap.fill", color: .mint)
                     }
+                    NavigationLink {
+                        ErrorReportView()
+                    } label: {
+                        SettingsRowLabel(title: "Fehler melden", icon: "ladybug.fill", color: .brown)
+                    }
                     row("Info & Lizenzen", "info", .gray) { InfoSection() }
                 }
             }
@@ -144,7 +149,10 @@ private struct DataSection: View {
                 }
             Button("Alles zurücksetzen", role: .destructive) { confirmReset = true }
                 .confirmationDialog("Alles zurücksetzen?", isPresented: $confirmReset, titleVisibility: .visible) {
-                    Button("Alles zurücksetzen", role: .destructive) { library.resetAll() }
+                    Button("Alles zurücksetzen", role: .destructive) {
+                        library.resetAll()
+                        EventLog.shared.clear()
+                    }
                     Button("Abbrechen", role: .cancel) {}
                 } message: {
                     Text("Favoriten, Verlauf, Fortschritt und eigene Intro-Zeiten werden unwiderruflich gelöscht.")
@@ -620,11 +628,6 @@ private struct InfoSection: View {
                 Text("Version")
                 Spacer()
                 Text(versionText).foregroundStyle(Theme.textSecondary)
-            }
-            if let url = URL(string: "https://github.com/Emanschi/aniworld-ios/issues") {
-                Link(destination: url) {
-                    Label("Fehler melden", systemImage: "ladybug")
-                }
             }
             NavigationLink {
                 LicensesView()

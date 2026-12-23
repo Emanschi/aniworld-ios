@@ -19,6 +19,20 @@ struct AniworldApp: App {
         Task { await env.sideloadReminder.reschedule() }
     }
 
+    /// Still set at the next start if the app never got to the background, so it probably crashed.
+    private static let runningKey = "eventLog.isRunning"
+    @MainActor private static var wasActive = false
+
+    @MainActor
+    private func noteActive() {
+        if !Self.wasActive, UserDefaults.standard.bool(forKey: Self.runningKey) {
+            EventLog.shared.add("App wurde beim letzten Mal unerwartet beendet", error: nil)
+        }
+        Self.wasActive = true
+        UserDefaults.standard.set(true, forKey: Self.runningKey)
+        EventLog.shared.add("App geöffnet")
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -38,6 +52,7 @@ struct AniworldApp: App {
                 .onChange(of: scenePhase) { _, newPhase in
                     switch newPhase {
                     case .active:
+                        noteActive()
                         Task { await env.watcher.runIfDue() }
                         env.widgets.appBecameActive()
                         env.streakReminders.scheduleSoon()
@@ -45,6 +60,7 @@ struct AniworldApp: App {
                         env.downloads.refill.refillAllIfDue()
                         Task { await env.sideloadReminder.reschedule() }
                     case .background:
+                        UserDefaults.standard.set(false, forKey: Self.runningKey)
                         env.watcher.scheduleBackgroundRefresh()
                         env.widgets.flush()
                         Task { await env.streakReminders.reschedule() }

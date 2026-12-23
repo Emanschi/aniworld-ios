@@ -4,9 +4,11 @@
     "date": "2026-12-23",
     "highlights": [
       "Die Widgets zeigen jetzt auch nach dem Installieren mit iloader deine Daten und Cover.",
-      "Dein Streak zählt nur noch Folgen, die du wirklich geschaut hast."
+      "Dein Streak zählt nur noch Folgen, die du wirklich geschaut hast.",
+      "Fehler kannst du jetzt mit einem fertigen Bericht melden."
     ],
     "notes": [
+      "Neu: „Fehler melden“ in den Einstellungen und direkt bei Fehlern. Der Bericht zeigt die letzten Schritte und Fehler der App, ohne Serien, Suchbegriffe oder Konto. Du siehst ihn vorher ganz, und nur du schickst ihn ab.",
       "Behoben: Die Widgets bleiben nach dem Installieren mit iloader nicht mehr leer. Öffne die App danach einmal, dann füllen sie sich.",
       "Die Widget-Auswahl zeigt deine eigenen Serien mit Cover statt Beispielen, sobald du etwas geschaut hast.",
       "Antwortet aniworld.to nicht richtig, sagt dir die Startseite das jetzt ganz oben, statt nur deine gespeicherten Sachen zu zeigen. Beim nächsten Öffnen lädt sie von selbst neu.",

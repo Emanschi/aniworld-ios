@@ -21,6 +21,7 @@ final class HomeViewModel {
             loadedAt = Date()
         } catch {
             if Task.isCancelled { return }
+            EventLog.shared.add("Startseite fehlgeschlagen", error: error)
             if sections.isEmpty { phase = .failed(error) }
         }
     }
@@ -273,13 +274,16 @@ struct HomeView: View {
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ErrorDetail(info: info)
-                Button {
-                    Task { await vm.load(service: service, force: true) }
-                } label: {
-                    Label("Erneut versuchen", systemImage: "arrow.clockwise")
-                        .font(.footnote.weight(.semibold))
+                HStack(spacing: 20) {
+                    Button {
+                        Task { await vm.load(service: service, force: true) }
+                    } label: {
+                        Label("Erneut versuchen", systemImage: "arrow.clockwise")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .tint(Theme.accent)
+                    ReportErrorButton()
                 }
-                .tint(Theme.accent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)

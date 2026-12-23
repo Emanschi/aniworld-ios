@@ -54,6 +54,7 @@ struct PlayerErrorView: View {
 
     @Environment(AniworldAuthStore.self) private var auth
     @State private var showLogin = false
+    @State private var showReport = false
 
     var body: some View {
         ZStack {
@@ -87,7 +88,10 @@ struct PlayerErrorView: View {
                         .buttonStyle(AccentButtonStyle())
                     }
                     secondaryButton("Anderen Hoster versuchen") { vm.tryOtherHoster() }
-                    secondaryButton("Schließen") { vm.close() }
+                    HStack(spacing: 10) {
+                        secondaryButton("Melden") { showReport = true }
+                        secondaryButton("Schließen") { vm.close() }
+                    }
                 }
                 .padding(.top, 6)
             }
@@ -104,6 +108,7 @@ struct PlayerErrorView: View {
             )
             .padding(20)
         }
+        .sheet(isPresented: $showReport) { ErrorReportSheet() }
         .sheet(isPresented: $showLogin) {
             AniworldLoginSheet {
                 vm.retry()

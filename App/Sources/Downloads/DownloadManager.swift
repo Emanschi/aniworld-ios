@@ -169,6 +169,7 @@ final class DownloadSessionDelegate: NSObject, AVAssetDownloadDelegate, URLSessi
         // An error page (404, 403 ...) is also "downloaded" successfully by URLSession; reject it.
         if let http = downloadTask.response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             let message = "Serverfehler (\(http.statusCode))"
+            EventLog.shared.add("Download-Übertragung fehlgeschlagen", error: http.url.map { AniworldError.http(status: http.statusCode, url: $0) })
             Task { @MainActor in m?.failed(id: id, message: message) }
             return
         }
@@ -179,6 +180,7 @@ final class DownloadSessionDelegate: NSObject, AVAssetDownloadDelegate, URLSessi
             Task { @MainActor in m?.finished(id: id, location: destination, kind: .file) }
         } catch {
             let message = error.localizedDescription
+            EventLog.shared.add("Download konnte nicht abgelegt werden", error: error)
             Task { @MainActor in m?.failed(id: id, message: message) }
         }
     }
@@ -187,6 +189,7 @@ final class DownloadSessionDelegate: NSObject, AVAssetDownloadDelegate, URLSessi
         guard let error, let id = task.taskDescription else { return }
         if (error as NSError).code == NSURLErrorCancelled { return }
         let message = Self.describe(error)
+        EventLog.shared.add("Download-Übertragung fehlgeschlagen", error: error)
         let m = manager
         Task { @MainActor in m?.failed(id: id, message: message) }
     }
@@ -763,6 +766,7 @@ final class DownloadManager {
                 markFailed(id: id, message: summary)
                 return
             }
+            EventLog.shared.add("Download fand keinen Stream", error: error)
             markFailed(id: id, message: Self.message(for: error))
         }
     }
@@ -776,6 +780,7 @@ final class DownloadManager {
 
     private func begin(stream: ResolvedStream, language: StreamLanguage?, id: String) {
         guard var job = jobs[id] else { return }
+        EventLog.shared.add("Download startet", hoster: stream.hoster)
         job.currentHoster = stream.hoster
         job.language = language
         jobs[id] = job
@@ -943,6 +948,7 @@ final class DownloadManager {
         let id = record.id
         records.removeAll { $0.id == id }
         records.append(record)
+        EventLog.shared.add("Download fertig")
         jobs[id] = nil
         saveIndex()
         pump()
@@ -1227,6 +1233,7 @@ final class DownloadManager {
             job.errorMessage = message
         } else {
             job.status = .failed
+            EventLog.shared.add("Download aufgegeben", error: nil)
             job.errorMessage = Self.transferErrorSummary(job) ?? message
         }
         jobs[id] = job

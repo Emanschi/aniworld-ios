@@ -167,6 +167,7 @@ struct ErrorStateView: View {
                 .buttonStyle(AccentButtonStyle())
                 .padding(.top, 4)
             }
+            ReportErrorButton()
         }
         .padding(.horizontal, 32)
         .padding(.vertical, 40)
