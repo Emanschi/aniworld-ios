@@ -17,6 +17,9 @@ final class WidgetSnapshotWriter {
     private var tokens: [NSObjectProtocol] = []
     /// Zuletzt geschriebener Stand (mit `generatedAt` = distantPast), um unnötige Writes zu vermeiden.
     private var lastWritten: WidgetSnapshot?
+    /// The widgets were reloaded since the app was opened. Needed once even without new content: a widget
+    /// may still show an old state (e.g. right after the app was installed again).
+    private var reloadedSinceActive = false
     private var failedCovers = Set<String>()
     /// Von welcher Adresse jedes gespeicherte Cover stammt.
     private var coverSources: [String: String] {
@@ -55,6 +58,7 @@ final class WidgetSnapshotWriter {
     /// App wird aktiv: Stand prüfen (z. B. neuer Tag).
     func appBecameActive() {
         failedCovers.removeAll()
+        reloadedSinceActive = false
         scheduleUpdate()
     }
 
@@ -241,7 +245,13 @@ final class WidgetSnapshotWriter {
         guard let url = WidgetShared.snapshotURL else { return }
         var normalized = snapshot
         normalized.generatedAt = .distantPast
-        guard normalized != lastWritten else { return }
+        guard normalized != lastWritten else {
+            if !reloadedSinceActive {
+                reloadedSinceActive = true
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+            return
+        }
         guard let data = WidgetShared.encode(snapshot) else { return }
         do {
             try data.write(to: url, options: [.atomic])
@@ -249,6 +259,7 @@ final class WidgetSnapshotWriter {
             return
         }
         lastWritten = normalized
+        reloadedSinceActive = true
         WidgetCenter.shared.reloadAllTimelines()
     }
 

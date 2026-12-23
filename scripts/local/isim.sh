@@ -41,7 +41,7 @@ plistlib.dump({k: True for k in ("sync.onboardingDismissed", "downloads.folderPr
     sync_project isim/proj
     P=$WORK/isim/proj
     # Changes for the test copy only; the app itself is never adapted to isim.
-    sed -i 's|\.package(url: "https://github.com/scinfu/SwiftSoup.git", from: "[0-9.]*")|.package(name: "SwiftSoup", path: "../soup")|' "$P/Package.swift"
+    sed -i 's|\.package(url: "https://github.com/scinfu/SwiftSoup.git", exact: "[0-9.]*")|.package(name: "SwiftSoup", path: "../soup")|' "$P/Package.swift"
     rm -f "$P/Package.resolved"
     cp "$HERE/isim/IsimShims.swift.txt" "$P/App/Sources/IsimShims.swift"
     cp "$HERE/isim/WidgetPreviews.swift.txt" "$P/Widgets/Sources/WidgetPreviews.swift"

@@ -95,6 +95,7 @@ final class CastController {
         client.onReconnected = { [weak self] in self?.reloadIfAddressChanged() }
         client.onControlChannel = { [weak self] available in self?.usesCustomReceiver = available }
         self.client = client
+        EventLog.shared.add("Chromecast verbindet")
         client.connect()
         keepAlive.start()
         load(stream: stream, title: title, subtitle: subtitle, imageURL: imageURL, startTime: startTime)
@@ -288,6 +289,7 @@ final class CastController {
     private func fail(_ message: String) {
         let last = position
         teardown()
+        EventLog.shared.add("Chromecast fehlgeschlagen", error: nil)
         phase = .failed(message)
         onEnded?(last)
     }

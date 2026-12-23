@@ -15,7 +15,10 @@ struct SnapshotProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
         if context.isPreview {
-            completion(SnapshotEntry(date: Date(), snapshot: WidgetSampleData.snapshot()))
+            // Own data with covers when there is some; the samples have no covers.
+            let now = Date()
+            let own = WidgetShared.loadSnapshot().flatMap { $0.continueWatching.isEmpty ? nil : $0.adjusted(for: now) }
+            completion(SnapshotEntry(date: now, snapshot: own ?? WidgetSampleData.snapshot()))
         } else {
             let now = Date()
             completion(SnapshotEntry(date: now, snapshot: WidgetShared.loadSnapshot()?.adjusted(for: now)))

@@ -163,19 +163,26 @@ enum WidgetShared {
     /// Base App Group id as declared in the entitlements.
     static let baseAppGroupID = "group.com.aniworldios.app"
 
-    /// App Group id actually usable at runtime. AltStore/SideStore rewrite the group to e.g.
-    /// `group.com.aniworldios.app.<TEAMID>` and list the real ids in the Info.plist key
-    /// `ALTAppGroups` (of the app, not necessarily of the extension). Resolved once and cached.
+    /// App Group id actually usable at runtime. Sideloaders rewrite the group to e.g.
+    /// `group.com.aniworldios.app.<TEAMID>`. AltStore/SideStore list the real ids in the Info.plist key
+    /// `ALTAppGroups` (of the app, not necessarily of the extension); iloader does not, so the
+    /// provisioning profile is read as well. Resolved once and cached.
     static var appGroupID: String { resolvedGroup.id }
 
     /// Candidates in priority order (resolved id first, then the constant).
     private static let candidateIDs: [String] = {
         var ids: [String] = []
         func add(_ list: [String]) {
-            for id in list where id.hasPrefix(baseAppGroupID) && !ids.contains(id) { ids.append(id) }
+            for id in list where !ids.contains(id) { ids.append(id) }
         }
-        add(altAppGroups(in: Bundle.main.infoDictionary))
-        add(altAppGroups(in: containingAppInfo()))
+        let alt = altAppGroups(in: Bundle.main.infoDictionary) + altAppGroups(in: containingAppInfo())
+        add(alt.filter { $0.hasPrefix(baseAppGroupID) })
+        for bundleURL in [Bundle.main.bundleURL, containingAppURL].compactMap({ $0 }) {
+            let profile = bundleURL.appendingPathComponent("embedded.mobileprovision")
+            if let data = try? Data(contentsOf: profile) {
+                add(ProvisionedAppGroups.ids(inProfile: data, base: baseAppGroupID))
+            }
+        }
         add([baseAppGroupID])
         return ids
     }()
@@ -194,12 +201,16 @@ enum WidgetShared {
         (info?["ALTAppGroups"] as? [String]) ?? []
     }
 
-    /// Info.plist of the containing app when running inside an `.appex` (`<App>.app/PlugIns/<X>.appex`).
-    private static func containingAppInfo() -> [String: Any]? {
+    /// The containing app when running inside an `.appex` (`<App>.app/PlugIns/<X>.appex`).
+    private static var containingAppURL: URL? {
         let bundleURL = Bundle.main.bundleURL
         guard bundleURL.pathExtension == "appex" else { return nil }
         let appURL = bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-        guard appURL.pathExtension == "app" else { return nil }
+        return appURL.pathExtension == "app" ? appURL : nil
+    }
+
+    private static func containingAppInfo() -> [String: Any]? {
+        guard let appURL = containingAppURL else { return nil }
         let plistURL = appURL.appendingPathComponent("Info.plist")
         guard let data = try? Data(contentsOf: plistURL),
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)

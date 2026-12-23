@@ -32,6 +32,7 @@ final class GenreSeriesViewModel {
         } catch {
             if Task.isCancelled { return }
             isLoadingMore = false
+            EventLog.shared.add("Genre fehlgeschlagen", error: error)
             // Keep what already arrived; only show the error screen when nothing did.
             phase = series.isEmpty ? .failed(error) : .loaded
         }
@@ -156,6 +157,7 @@ final class AllSeriesViewModel {
             phase = .loaded
         } catch {
             if Task.isCancelled { return }
+            EventLog.shared.add("Serienliste fehlgeschlagen", error: error)
             phase = .failed(error)
         }
     }
@@ -347,6 +349,7 @@ final class ReleaseCalendarViewModel {
             phase = .loaded
         } catch {
             if Task.isCancelled { return }
+            EventLog.shared.add("Kalender fehlgeschlagen", error: error)
             phase = .failed(error)
         }
     }
