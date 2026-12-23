@@ -195,7 +195,7 @@
 - [x] **34. Widgets nach dem Installieren mit iloader leer, Startseite ohne Hinweis bei gestörtem aniworld.to**
   - Ursache Widgets: iloader benennt die App Group in `group.<Bundle-ID>.<Team>` um und schreibt den neuen Namen nicht in die Info.plist. Die App liest ihn jetzt aus `embedded.mobileprovision` (`ProvisionedAppGroups.swift`).
   - Startseite ohne Reihen gilt als Fehler, mit neuem Versuch beim nächsten Öffnen der App.
-  - Auf dem Gerät noch prüfen: Widgets füllen sich nach dem Öffnen der App.
+  - Am 2026-12-23 vom Nutzer auf dem iPhone geprüft (nach iloader), ebenso der Streak aus Punkt 35.
 
 - [x] **35. Streak nur für wirklich geschaute Folgen**
   - Eine Folge zählt ab 90 % Position, wenn mindestens 70 % (ohne übersprungenes Intro) wirklich gelaufen sind (`EpisodeWatchProgress.swift`). Jede Stelle zählt einmal, frühere Sitzungen der letzten 30 Tage zählen mit. Gilt auch für „beendete Folgen“ in der Statistik. Die Android-App sollte dieselbe Regel nehmen.
@@ -216,4 +216,4 @@
 
 ## Version 0.6.2
 
-> In Arbeit: Punkte 34–36, dazu der Neuigkeiten-Text für AltStore/SideStore.
+> Fertig und auf dem iPhone geprüft: Punkte 34 und 35. Offen zum Beobachten: 36. Dazu der Neuigkeiten-Text für AltStore/SideStore.
