@@ -109,6 +109,13 @@ Sie kommen vom Repo-Owner (Emanschi) und haben Vorrang vor eigenen Annahmen.
   1. *Beim Entwickeln:* `scripts/local/isim.sh` zum Bedienen und für Screenshots, `swift test` für die Logik.
   2. *Vor jedem PR mit Änderungen an der App:* `scripts/local/xtool.sh build` (rund 3 Minuten). Es kompiliert mit
      Apples SDK und findet Fehler, die isim durchlässt. Schlägt es fehl, gibt es keinen PR.
+     - **Immer mit derselben Xcode-Version wie GitHub** (derzeit 26.3, Swift 6.2.4). Ein neuerer Compiler lässt Code
+       durch, an dem der Release-Build scheitert (so geschehen beim ersten Build von 0.6.1). Vor jedem Release die
+       Version mit dem Schritt „Install tools“ des letzten GitHub-Builds vergleichen; weicht sie ab, erst
+       `scripts/local/xtool.sh` umstellen und neu bauen.
+     - Gilt für die Agents aller Contributors. Auf dem Mac stattdessen `./scripts/build-ipa.sh` mit derselben
+       Xcode-Version, unter Windows in WSL2 (siehe Anleitung). Geht es auf einem Rechner nicht, steht das im PR, und wer
+       es kann, holt den Build vor dem Merge nach.
   3. *Release:* nur GitHub, über den Tag auf `main`. Lokale IPAs nie veröffentlichen: xtool ist eine Beta, und in
      der Signatur fehlt die App Group (Widgets können leer bleiben).
   4. Einen manuellen Testbuild auf GitHub nur vorschlagen, wenn etwas an der Signatur oder an Widgets auf dem Gerät

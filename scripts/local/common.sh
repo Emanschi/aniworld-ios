@@ -3,6 +3,7 @@ set -euo pipefail
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 HERE=$REPO/scripts/local
 WORK=${ANIWORLD_LOCAL:-$HOME/.cache/aniworld-local}
+# For our tools (XcodeGen); the app itself is compiled with the version in xtool.sh.
 SWIFT_IMAGE=swift:6.4
 XCODEGEN_VERSION=2.49.1
 mkdir -p "$WORK"
