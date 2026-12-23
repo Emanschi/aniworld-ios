@@ -14,6 +14,12 @@ struct EpisodeProgress: Codable, Hashable, Sendable {
     static func isFinished(position: Double, duration: Double) -> Bool {
         duration > 0 && (position / duration >= 0.9 || duration - position < 60)
     }
+
+    /// Last part of an episode, when the player offers the next one: the last 10 percent, for long ones only
+    /// the last 5 minutes.
+    static func offersNext(position: Double, duration: Double) -> Bool {
+        duration > 0 && position < duration && position / duration >= 0.9 && duration - position <= 300
+    }
 }
 
 /// One row of "Weiterschauen": the most recent episode of a series.
@@ -40,8 +46,8 @@ struct FavoriteEntry: Codable, Hashable, Identifiable, Sendable {
     var id: String { series.slug }
 }
 
-/// User-defined intro/outro times for one episode or a whole season of a series.
-/// Takes precedence over the bundled skip database.
+/// User-defined intro times for one episode or a whole season of a series. The outro times are no longer used
+/// here; they stay in the format because the Android app syncs them.
 struct CustomSkip: Codable, Hashable, Identifiable, Sendable {
     var seriesSlug: String
     var season: Int
@@ -72,7 +78,7 @@ struct CustomSkip: Codable, Hashable, Identifiable, Sendable {
 }
 
 /// How far "Intro überspringen" jumps for one episode or a whole series, when the exact intro times are
-/// not known. More specific entries win: episode, then series, then the global setting.
+/// not known. More specific entries win: episode, then series, then `standard`.
 struct IntroLength: Codable, Hashable, Identifiable, Sendable {
     var seriesSlug: String
     /// Both nil = applies to the whole series.
@@ -83,6 +89,8 @@ struct IntroLength: Codable, Hashable, Identifiable, Sendable {
 
     /// Allowed values, also used by the editor.
     static let range = 5...300
+    /// Jump for series without an own length.
+    static let standard = 85
 
     var id: String { key }
     var key: String { Self.key(seriesSlug: seriesSlug, season: season, episode: episode) }

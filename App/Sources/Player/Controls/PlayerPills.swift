@@ -1,24 +1,18 @@
 import SwiftUI
 
-/// "Intro überspringen" / "Nächste Folge" pills, visible even while the controls are hidden.
+/// "Intro überspringen" pill, visible even while the controls are hidden.
 struct PlayerPills: View {
     /// Skip button to show (nil = none). Passed in as plain values so the parent drives the updates,
     /// independent of the controls being visible.
     let skip: SkipPill?
-    let showNext: Bool
     let onSkip: () -> Void
-    let onNext: () -> Void
-    /// Lifts the pills above the scrubber while the controls are shown.
+    /// Lifts the pill above the scrubber while the controls are shown.
     let controlsShown: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             if let skip {
                 pill(skip.title, systemImage: "forward.fill", action: onSkip)
-                    .transition(.opacity)
-            }
-            if showNext {
-                pill("Nächste Folge", systemImage: "forward.end.fill", action: onNext)
                     .transition(.opacity)
             }
         }

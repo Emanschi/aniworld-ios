@@ -25,29 +25,17 @@ final class SettingsStore {
     var autoplayCountdown: Int = 8 {
         didSet { defaults.set(autoplayCountdown, forKey: Keys.autoplayCountdown) }
     }
-    /// Length of the "Intro überspringen" jump, seconds.
-    var introSkipSeconds: Int = 85 {
-        didSet { defaults.set(introSkipSeconds, forKey: Keys.introSkipSeconds) }
-    }
     /// App id of the own Chromecast receiver (see `receiver/`); empty = Google's standard player.
     var castReceiverAppID: String = "" {
         didSet { defaults.set(castReceiverAppID, forKey: Keys.castReceiverAppID) }
     }
-    /// Automatic detection of intro/outro timestamps.
+    /// Shows "Intro überspringen" in the player.
     var enableSkipDetection: Bool = true {
         didSet { defaults.set(enableSkipDetection, forKey: Keys.enableSkipDetection) }
     }
     /// Automatically skip opening when timestamps are detected.
     var autoSkipIntro: Bool = false {
         didSet { defaults.set(autoSkipIntro, forKey: Keys.autoSkipIntro) }
-    }
-    /// Automatically skip ending when timestamps are detected.
-    var autoSkipEnding: Bool = false {
-        didSet { defaults.set(autoSkipEnding, forKey: Keys.autoSkipEnding) }
-    }
-    /// With autoplay on: when the outro starts, skip it and start the next episode (via the countdown).
-    var autoNextOnOutro: Bool = false {
-        didSet { defaults.set(autoNextOnOutro, forKey: Keys.autoNextOnOutro) }
     }
     /// Check that a stream's segments load before playing (slower, more reliable).
     var verifyStreams: Bool = true {
@@ -131,12 +119,9 @@ final class SettingsStore {
         static let hosterPriority = "settings.hosterPriority"
         static let autoplayNext = "settings.autoplayNext"
         static let autoplayCountdown = "settings.autoplayCountdown"
-        static let introSkipSeconds = "settings.introSkipSeconds"
         static let castReceiverAppID = "settings.castReceiverAppID"
         static let enableSkipDetection = "settings.enableSkipDetection"
         static let autoSkipIntro = "settings.autoSkipIntro"
-        static let autoSkipEnding = "settings.autoSkipEnding"
-        static let autoNextOnOutro = "settings.autoNextOnOutro"
         static let verifyStreams = "settings.verifyStreams"
         static let notifyNewEpisodes = "settings.notifyNewEpisodes"
         static let notifyAppUpdates = "settings.notifyAppUpdates"
@@ -170,9 +155,6 @@ final class SettingsStore {
         if defaults.object(forKey: Keys.autoplayCountdown) != nil {
             autoplayCountdown = max(defaults.integer(forKey: Keys.autoplayCountdown), 1)
         }
-        if defaults.object(forKey: Keys.introSkipSeconds) != nil {
-            introSkipSeconds = max(defaults.integer(forKey: Keys.introSkipSeconds), 1)
-        }
         if let appID = defaults.string(forKey: Keys.castReceiverAppID) {
             castReceiverAppID = appID
         }
@@ -181,12 +163,6 @@ final class SettingsStore {
         }
         if defaults.object(forKey: Keys.autoSkipIntro) != nil {
             autoSkipIntro = defaults.bool(forKey: Keys.autoSkipIntro)
-        }
-        if defaults.object(forKey: Keys.autoSkipEnding) != nil {
-            autoSkipEnding = defaults.bool(forKey: Keys.autoSkipEnding)
-        }
-        if defaults.object(forKey: Keys.autoNextOnOutro) != nil {
-            autoNextOnOutro = defaults.bool(forKey: Keys.autoNextOnOutro)
         }
         if defaults.object(forKey: Keys.verifyStreams) != nil {
             verifyStreams = defaults.bool(forKey: Keys.verifyStreams)

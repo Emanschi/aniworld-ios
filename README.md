@@ -26,7 +26,7 @@
 |---|---|
 | 🔎 **Entdecken** | Suche mit Genre-Filter, alle Animes von A–Z, Startseite mit neuen und beliebten Serien, Kalender für neue Folgen, Altersfreigabe (FSK) |
 | 🎬 **Eigener Player** | Scrubber, Geschwindigkeit, Doppeltipp zum Spulen, Wischen für Helligkeit und Lautstärke, Bild-in-Bild, AirPlay, Hintergrundwiedergabe |
-| ⏭️ **Intro & Outro überspringen** | Eigene Intro- und Outro-Zeiten pro Folge oder Staffel festlegen, auf Wunsch automatisch überspringen; mit Autoplay direkt zur nächsten Folge |
+| ⏭️ **Intro überspringen** | Eigene Intro-Zeiten pro Folge oder Staffel festlegen, auf Wunsch automatisch überspringen; gegen Ende bietet der Player die nächste Folge an |
 | 🌐 **Sprachen & Hoster** | GerDub, GerSub, EngSub; VOE und Vidmoly mit automatischem Fallback und Stream-Prüfung |
 | ⬇️ **Downloads** | Folgen oder ganze Staffeln offline speichern, nur im WLAN, gesehene Folgen automatisch löschen, optional platzsparend komprimiert |
 | ❤️ **Bibliothek** | Favoriten, Weiterschauen-Verlauf mit Fortschritt, Benachrichtigung bei neuen Folgen deiner Favoriten |
@@ -125,9 +125,9 @@ Hoster automatisch der Reihe nach durch; manchmal ist ein Hoster vorübergehend 
 <details>
 <summary><b>Wie bekomme ich „Intro überspringen“?</b></summary>
 
-Lege Intro und Outro im Player einmal selbst fest – für eine Folge oder gleich für die ganze Staffel.
+Lege das Intro im Player einmal selbst fest – für eine Folge oder gleich für die ganze Staffel.
 Danach erscheint der Sprung-Button automatisch (auf Wunsch wird auch automatisch übersprungen). Ohne
-eigene Zeiten gibt es den festen Sprung um eine einstellbare Anzahl Sekunden.
+eigene Zeiten springt der Button 85 Sekunden weiter; die Dauer lässt sich pro Folge oder Serie ändern.
 
 </details>
 

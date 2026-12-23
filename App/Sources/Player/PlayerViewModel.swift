@@ -10,7 +10,6 @@ struct SkipPill: Equatable {
     var title: String
     /// Id of the skip segment; nil for the fixed-jump intro fallback.
     var segmentId: String?
-    var isEnding: Bool
 }
 
 /// Drives one player screen: resolves a stream, owns the `AVPlayer`, saves progress,
@@ -45,12 +44,19 @@ final class PlayerViewModel {
     var hasItem = false
     var skipTimes: [SkipTime] = []
     var activeSkipSegment: SkipTime?
-    /// Skip pill that is currently offered (intro, recap, outro or fixed-jump fallback), nil when none.
+    /// Skip pill that is currently offered (intro, recap or fixed-jump fallback), nil when none.
     private(set) var skipPill: SkipPill?
     /// User-defined times that apply to the current episode (episode entry first, then season entry).
     private(set) var customSkip: CustomSkip?
     /// Shows the small "Kein Intro hinterlegt" card.
     private(set) var noIntroPromptVisible = false
+    /// The user hid the "Als Nächstes" card for this episode.
+    private var nextUpHiddenFor: String?
+    /// Small card that offers the next episode in the last part, without starting it by itself.
+    var offersNext: Bool {
+        hasNext && countdown == nil && nextUpHiddenFor != episode.id
+            && EpisodeProgress.offersNext(position: position, duration: duration)
+    }
     /// New streak length while the "Streak verlängert" banner is shown, nil otherwise.
     private(set) var streakCelebration: Int?
     /// "Du schaust über mobile Daten": shown (playback paused) at most once per app session.
@@ -155,13 +161,13 @@ final class PlayerViewModel {
         self.currentLanguage = session.language
     }
 
-    /// Own intro length for this episode or series, nil when the global setting applies.
+    /// Own intro length for this episode or series, nil when the standard applies.
     var ownIntroLength: IntroLength? {
         library?.introLength(seriesSlug: series.slug, season: episode.season, episode: episode.number)
     }
 
-    /// How far "Intro überspringen" jumps: episode, then series, then the global setting.
-    var introSkipSeconds: Int { ownIntroLength?.seconds ?? settings?.introSkipSeconds ?? 85 }
+    /// How far "Intro überspringen" jumps: episode, then series, then the standard length.
+    var introSkipSeconds: Int { ownIntroLength?.seconds ?? IntroLength.standard }
 
     func saveIntroLength(_ seconds: Int, wholeSeries: Bool) {
         guard let library else { return }
@@ -361,7 +367,7 @@ final class PlayerViewModel {
         }
     }
 
-    /// Looks up built-in intro/outro times for the current episode (currently none; own times are merged in
+    /// Looks up built-in intro times for the current episode (currently none; own times are merged in
     /// `recomputeSkipTimes()`).
     private func loadSkipTimes(service: AniworldService, gen: Int) {
         skipTimesTask = Task { [weak self, series, episode] in
@@ -753,22 +759,14 @@ final class PlayerViewModel {
         }
         if activeSkipSegment != active { activeSkipSegment = active }
         if let active {
-            let wantsNextOnOutro = active.skipType.isEnding && settings?.autoNextOnOutro == true
-                && settings?.autoplayNext == true && hasNext
-            let shouldAuto = (active.skipType.isOpening && settings?.autoSkipIntro == true)
-                || (active.skipType.isEnding && settings?.autoSkipEnding == true)
-                || wantsNextOnOutro
+            let shouldAuto = active.skipType.isOpening && settings?.autoSkipIntro == true
             if shouldAuto && !autoSkippedIds.contains(active.skipId) {
                 autoSkippedIds.insert(active.skipId)
                 skippedSegmentIds.insert(active.skipId)
                 activeSkipSegment = nil
                 recorder?.noteSkipped(seconds: skippedAmount(to: active.interval.endTime, from: currentPos))
-                notifyCastSkip(to: active.interval.endTime, ending: active.skipType.isEnding)
-                if wantsNextOnOutro {
-                    if countdown == nil { startCountdown() }
-                } else {
-                    seek(to: active.interval.endTime)
-                }
+                notifyCastSkip(to: active.interval.endTime)
+                seek(to: active.interval.endTime)
             }
         }
         updateSkipPill(position: currentPos, active: activeSkipSegment)
@@ -862,6 +860,9 @@ final class PlayerViewModel {
         }
     }
 
+    /// "Ausblenden" on the "Als Nächstes" card; the countdown after the end still comes.
+    func hideNextUp() { nextUpHiddenFor = episode.id }
+
     func cancelCountdown() {
         countdownTask?.cancel()
         countdown = nil
@@ -934,29 +935,18 @@ final class PlayerViewModel {
         settings?.enableSkipDetection == true && skipTimes.contains { $0.skipType.isOpening }
     }
 
-    /// Merges custom and database times: custom intro/outro replace the database ones of the same kind.
+    /// Merges custom and database times: a custom intro replaces the one from the database. Outros are not
+    /// skipped, the card for the next episode covers them.
     private func recomputeSkipTimes() {
         guard let library else { skipTimes = databaseSkipTimes; return }
         let custom = library.customSkip(seriesSlug: series.slug, season: episode.season, episode: episode.number)
         customSkip = custom
-        var result = databaseSkipTimes
-        if let custom {
-            if custom.hasIntro {
-                result.removeAll { $0.skipType.isOpening }
-            }
-            if custom.hasOutro {
-                result.removeAll { $0.skipType.isEnding }
-            }
-            if custom.hasIntro, let s = custom.introStart, let e = custom.introEnd {
-                result.append(SkipTime(skipId: "custom-op", skipType: .op,
-                                       interval: SkipInterval(startTime: s, endTime: e),
-                                       episodeLength: duration))
-            }
-            if custom.hasOutro, let s = custom.outroStart, let e = custom.outroEnd {
-                result.append(SkipTime(skipId: "custom-ed", skipType: .ed,
-                                       interval: SkipInterval(startTime: s, endTime: e),
-                                       episodeLength: duration))
-            }
+        var result = databaseSkipTimes.filter { !$0.skipType.isEnding }
+        if let custom, custom.hasIntro, let s = custom.introStart, let e = custom.introEnd {
+            result.removeAll { $0.skipType.isOpening }
+            result.append(SkipTime(skipId: "custom-op", skipType: .op,
+                                   interval: SkipInterval(startTime: s, endTime: e),
+                                   episodeLength: duration))
         }
         result.sort { $0.interval.startTime < $1.interval.startTime }
         skipTimes = result
@@ -983,8 +973,7 @@ final class PlayerViewModel {
     }
 
     /// Saves user-defined times. `wholeSeason` stores them for the entire season.
-    func saveCustomSkip(wholeSeason: Bool, introStart: Double?, introEnd: Double?,
-                        outroStart: Double?, outroEnd: Double?) {
+    func saveCustomSkip(wholeSeason: Bool, introStart: Double?, introEnd: Double?) {
         guard let library else { return }
         if wholeSeason {
             // A season-wide entry must not stay hidden behind an older single-episode entry.
@@ -994,11 +983,9 @@ final class PlayerViewModel {
         let entry = CustomSkip(seriesSlug: series.slug, season: episode.season,
                                episode: wholeSeason ? nil : episode.number,
                                introStart: introStart, introEnd: introEnd,
-                               outroStart: outroStart, outroEnd: outroEnd,
                                updatedAt: Date())
         library.setCustomSkip(entry)
         autoSkippedIds.insert("custom-op")
-        autoSkippedIds.insert("custom-ed")
         noIntroPromptVisible = false
         introPromptHandledFor = episode.id
         recomputeSkipTimes()
@@ -1012,13 +999,10 @@ final class PlayerViewModel {
     }
 
     /// Times shown as defaults in the editor: custom entry, else the database intro.
-    var editorDefaults: (introStart: Double?, introEnd: Double?, outroStart: Double?, outroEnd: Double?) {
-        if let custom = customSkip {
-            return (custom.introStart, custom.introEnd, custom.outroStart, custom.outroEnd)
-        }
+    var editorDefaults: (introStart: Double?, introEnd: Double?) {
+        if let custom = customSkip { return (custom.introStart, custom.introEnd) }
         let op = skipTimes.first { $0.skipType.isOpening }
-        let ed = skipTimes.first { $0.skipType.isEnding }
-        return (op?.interval.startTime, op?.interval.endTime, ed?.interval.startTime, ed?.interval.endTime)
+        return (op?.interval.startTime, op?.interval.endTime)
     }
 
     /// Recomputes the pill; only assigns on change so observers are not invalidated every tick.
@@ -1027,13 +1011,12 @@ final class PlayerViewModel {
         if skipInFlight || countdown != nil {
             pill = nil
         } else if let active {
-            pill = SkipPill(title: active.skipType.buttonTitle, segmentId: active.skipId,
-                            isEnding: active.skipType.isEnding)
-        } else if !fixedIntroSkipUsed && !hasKnownIntro
+            pill = SkipPill(title: active.skipType.buttonTitle, segmentId: active.skipId)
+        } else if settings?.enableSkipDetection == true && !fixedIntroSkipUsed && !hasKnownIntro
                     // With an own length the intro may come late: the pill then stays with the controls.
                     && (pos < 240 || (ownIntroLength != nil && controlsVisible))
                     && duration > Double(introSkipSeconds) + 120 {
-            pill = SkipPill(title: "Intro überspringen", segmentId: nil, isEnding: false)
+            pill = SkipPill(title: "Intro überspringen", segmentId: nil)
         }
         if pill != skipPill { skipPill = pill }
     }
@@ -1049,15 +1032,9 @@ final class PlayerViewModel {
             let target = activeSkipSegment?.skipId == id ? activeSkipSegment?.interval.endTime : nil
             if let target {
                 recorder?.noteSkipped(seconds: skippedAmount(to: target, from: currentSeconds()))
-                notifyCastSkip(to: target, ending: pill.isEnding)
+                notifyCastSkip(to: target)
             }
             activeSkipSegment = nil
-            if pill.isEnding && settings?.autoplayNext == true && hasNext {
-                // Outro skip goes straight to the next episode (countdown card).
-                skipInFlight = false
-                if countdown == nil { startCountdown() }
-                return
-            }
             if let target {
                 seek(to: target) { [weak self] in self?.skipInFlight = false }
                 return
@@ -1066,21 +1043,21 @@ final class PlayerViewModel {
         } else {
             fixedIntroSkipUsed = true
             recorder?.noteSkipped(seconds: Double(introSkipSeconds))
-            notifyCastSkip(to: currentSeconds() + Double(introSkipSeconds), ending: false)
+            notifyCastSkip(to: currentSeconds() + Double(introSkipSeconds))
             seek(to: currentSeconds() + Double(introSkipSeconds)) { [weak self] in self?.skipInFlight = false }
         }
     }
 
     func skipIntro() {
         recorder?.noteSkipped(seconds: Double(introSkipSeconds))
-        notifyCastSkip(to: currentSeconds() + Double(introSkipSeconds), ending: false)
+        notifyCastSkip(to: currentSeconds() + Double(introSkipSeconds))
         seek(to: currentSeconds() + Double(introSkipSeconds))
     }
 
     /// Shows a short "skipped" hint on the TV (only our own web receiver understands it).
-    private func notifyCastSkip(to target: Double, ending: Bool) {
+    private func notifyCastSkip(to target: Double) {
         guard cast.isActive else { return }
-        cast.sendSkip(to: target, label: ending ? "Outro übersprungen" : "Intro übersprungen")
+        cast.sendSkip(to: target, label: "Intro übersprungen")
     }
 
     /// A few seconds before the end: tells the TV which episode comes next.

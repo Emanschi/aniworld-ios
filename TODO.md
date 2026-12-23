@@ -181,6 +181,7 @@
   - „Nächste Folge“ am Ende einer Serie startet nicht mehr die letzte Folge neu.
   - Downloads auf der Startseite, „i“ zur Serie in „Weiterschauen“, Haken in der Folgenliste des Players, deutsche Systemknöpfe.
   - Einstellungen in Bereiche aufgeteilt, „Was ist neu“ mit Kurzfassung.
+  - „Outro überspringen“ samt Einstellungen und der globale Intro-Sprung sind entfallen; in den letzten 10 % einer Folge (höchstens 5 Minuten) bietet eine Karte die nächste an. Die Outro-Felder bleiben im Sync-Format, weil Android sie nutzt.
   - Tutorial mit Übungsserie, überspringbar; nach späteren Updates nur neue Schritte.
   - Auf dem Gerät noch prüfen: Nachladen im Hintergrund, Schalter im Serienmenü, deutsche Systemknöpfe.
 

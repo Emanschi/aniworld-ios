@@ -1,7 +1,7 @@
 import SwiftUI
 import AniworldKit
 
-/// Language and hoster selection plus the intro/outro editor.
+/// Language and hoster selection plus the intro editor.
 struct PlayerOptionsPanel: View {
     let vm: PlayerViewModel
     let onClose: () -> Void
@@ -57,7 +57,7 @@ struct PlayerOptionsPanel: View {
                             .padding(.horizontal, 4)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    sectionTitle("Intro & Outro")
+                    sectionTitle("Intro")
                     Button {
                         onOpen(.introEditor)
                     } label: {
@@ -65,7 +65,7 @@ struct PlayerOptionsPanel: View {
                             Image(systemName: "scissors")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.accent)
-                            Text("Intro & Outro bearbeiten")
+                            Text("Intro bearbeiten")
                                 .font(.system(.body, design: .rounded).weight(.medium))
                                 .foregroundStyle(.white)
                             Spacer(minLength: 8)

@@ -61,4 +61,17 @@ final class WatchedDownloadsTests: XCTestCase {
         XCTAssertEqual(WatchedDownloads.next(after: ep(1, 12), downloaded: [ep(1, 12), ep(2, 1)])?.season, 2)
         XCTAssertNil(WatchedDownloads.next(after: ep(0, 1), downloaded: [ep(0, 1), ep(1, 1)]))
     }
+
+    func testNextEpisodeIsOfferedInTheLastPart() {
+        func offers(_ position: Double, _ duration: Double) -> Bool {
+            EpisodeProgress.offersNext(position: position, duration: duration)
+        }
+        XCTAssertFalse(offers(1290, 1440))
+        XCTAssertTrue(offers(1296, 1440))
+        XCTAssertFalse(offers(1440, 1440))
+        // A film: not already 12 minutes before the end.
+        XCTAssertFalse(offers(6600, 7200))
+        XCTAssertTrue(offers(6900, 7200))
+        XCTAssertFalse(offers(0, 0))
+    }
 }

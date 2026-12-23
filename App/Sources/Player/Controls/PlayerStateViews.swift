@@ -124,10 +124,11 @@ struct PlayerErrorView: View {
     }
 }
 
-/// Autoplay countdown card (bottom right) with a progress ring.
+/// "Als Nächstes" card (bottom right). With `seconds` it counts down after the end of an episode; without, it
+/// only offers the next episode during the last part.
 struct PlayerCountdownCard: View {
     let vm: PlayerViewModel
-    let seconds: Int
+    let seconds: Int?
 
     @State private var total: Int = 0
 
@@ -137,8 +138,8 @@ struct PlayerCountdownCard: View {
     }
 
     private var fraction: Double {
-        let base = max(total, seconds, 1)
-        return Double(seconds) / Double(base)
+        let left = seconds ?? 0
+        return Double(left) / Double(max(total, left, 1))
     }
 
     var body: some View {
@@ -151,7 +152,7 @@ struct PlayerCountdownCard: View {
         }
         .padding(.trailing, 20)
         .padding(.bottom, 24)
-        .onAppear { total = max(total, seconds) }
+        .onAppear { total = max(total, seconds ?? 0) }
         .transition(.move(edge: .trailing).combined(with: .opacity))
     }
 
@@ -166,16 +167,20 @@ struct PlayerCountdownCard: View {
                     Text(nextTitle)
                         .font(.system(.subheadline, design: .rounded).weight(.bold))
                         .lineLimit(2)
-                    Text("in \(seconds) s")
-                        .font(.system(.caption, design: .rounded))
-                        .foregroundStyle(Theme.textSecondary)
+                    if let seconds {
+                        Text("in \(seconds) s")
+                            .font(.system(.caption, design: .rounded))
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                 }
                 Spacer(minLength: 4)
-                ring
+                if seconds != nil { ring }
             }
             HStack(spacing: 10) {
-                Button { vm.cancelCountdown() } label: {
-                    Text("Abbrechen")
+                Button {
+                    if seconds == nil { vm.hideNextUp() } else { vm.cancelCountdown() }
+                } label: {
+                    Text(seconds == nil ? "Ausblenden" : "Abbrechen")
                         .font(.system(.subheadline, design: .rounded).weight(.bold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
@@ -229,7 +234,7 @@ struct PlayerCountdownCard: View {
                 .stroke(Theme.accentGradient, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 1), value: seconds)
-            Text("\(seconds)")
+            Text("\(seconds ?? 0)")
                 .font(.system(.subheadline, design: .rounded).weight(.heavy))
                 .monospacedDigit()
         }

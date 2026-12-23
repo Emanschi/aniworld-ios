@@ -7,7 +7,6 @@ struct SettingsView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibrarySyncService.self) private var sync
-    @Environment(SideloadReminderScheduler.self) private var sideload
     @AppStorage(TutorialGate.replayKey) private var replayTutorial = false
 
     var body: some View {
@@ -35,10 +34,9 @@ struct SettingsView: View {
                     row("Statistik & Verlauf", "chart.bar.fill", Theme.accentPink) { DataSection() }
                 }
                 Section("App") {
-                    row("Mitteilungen", "bell.fill", .red) { NotificationsSection() }
-                    if sideload.expiresAt != nil {
-                        row("Sideload-Erinnerung", "calendar.badge.clock", .brown,
-                            value: settings.sideloadReminder ? "An" : "Aus") { SideloadReminderSection() }
+                    row("Mitteilungen", "bell.fill", .red) {
+                        NotificationsSection()
+                        SideloadReminderSection()
                     }
                     row("Updates & Neuigkeiten", "sparkles", .purple, value: AppVersion.version) {
                         UpdatesSettingsSection()
@@ -355,27 +353,12 @@ private struct PlaybackSection: View {
                     Text("\(settings.autoplayCountdown) s").foregroundStyle(Theme.textSecondary)
                 }
             }
-            Toggle("Intro & Outro überspringen", isOn: $settings.enableSkipDetection)
+            Toggle("„Intro überspringen“ anzeigen", isOn: $settings.enableSkipDetection)
                 .tint(Theme.accent)
             if settings.enableSkipDetection {
                 Toggle("Intro automatisch überspringen", isOn: $settings.autoSkipIntro)
                     .tint(Theme.accent)
                     .padding(.leading, 12)
-                Toggle("Outro automatisch überspringen", isOn: $settings.autoSkipEnding)
-                    .tint(Theme.accent)
-                    .padding(.leading, 12)
-                if settings.autoplayNext {
-                    Toggle("Nach dem Outro direkt zur nächsten Folge", isOn: $settings.autoNextOnOutro)
-                        .tint(Theme.accent)
-                        .padding(.leading, 12)
-                }
-            }
-            Stepper(value: $settings.introSkipSeconds, in: 30...150, step: 5) {
-                HStack {
-                    Text("Manueller Intro-Sprung")
-                    Spacer()
-                    Text("\(settings.introSkipSeconds) s").foregroundStyle(Theme.textSecondary)
-                }
             }
             NavigationLink {
                 CustomSkipListView()
@@ -387,7 +370,7 @@ private struct PlaybackSection: View {
         } header: {
             Text("Wiedergabe")
         } footer: {
-            Text("Blendet bei Intro und Outro einen Sprung-Button ein. Die Zeiten legst du selbst fest – im Player für eine Folge oder die ganze Staffel („Eigene Intro-Zeiten“); sie bleiben auf deinem Gerät bzw. in deinem iCloud-Sync. Ohne eigene Zeiten wird der manuelle Sprung verwendet. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.")
+            Text("Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Intro-Zeiten legst du im Player unter „Optionen“ für eine Folge, die Staffel oder die Serie fest. Sie bleiben auf deinem Gerät bzw. in deinem iCloud-Sync. Ohne eigene Zeiten springt der Knopf \(IntroLength.standard) Sekunden weiter. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.")
         }
     }
 }
@@ -500,7 +483,7 @@ private struct SideloadReminderSection: View {
                         Text("Die Laufzeit zählt dann ab jetzt neu.")
                     }
             } header: {
-                Text("Sideload")
+                Text("Sideload-Erinnerung")
             } footer: {
                 Text(reminder.isDateOutdated
                      ? "Die App wurde ohne Neuinstallation erneuert, deshalb kennt sie das neue Ablaufdatum nicht. Tippe nach dem nächsten Erneuern auf den Knopf, damit die Erinnerung stimmt."

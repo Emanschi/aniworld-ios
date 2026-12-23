@@ -1,14 +1,12 @@
 import SwiftUI
 
-/// Side panel to define or correct intro/outro times while the video keeps playing.
+/// Side panel to define or correct intro times while the video keeps playing.
 struct PlayerIntroEditorPanel: View {
     let vm: PlayerViewModel
     let onClose: () -> Void
 
     @State private var introStart: Double?
     @State private var introEnd: Double?
-    @State private var outroStart: Double?
-    @State private var outroEnd: Double?
     @State private var wholeSeason = true
     @State private var loaded = false
     @State private var lengthSeconds = 85
@@ -17,29 +15,18 @@ struct PlayerIntroEditorPanel: View {
     private var duration: Double { vm.duration }
 
     private var introTouched: Bool { introStart != nil || introEnd != nil }
-    private var outroTouched: Bool { outroStart != nil || outroEnd != nil }
 
     /// Returns a German error text, or nil when the input can be saved.
     private var validationError: String? {
-        if !introTouched && !outroTouched {
-            return "Lege Intro oder Outro (Anfang und Ende) fest."
-        }
-        if introTouched {
-            guard let s = introStart, let e = introEnd else { return "Intro: Anfang und Ende werden benötigt." }
-            if e <= s { return "Intro: Das Ende muss nach dem Anfang liegen." }
-            if duration > 0 && e > duration { return "Intro: Das Ende liegt hinter der Folgenlänge." }
-        }
-        if outroTouched {
-            guard let s = outroStart, let e = outroEnd else { return "Outro: Anfang und Ende werden benötigt." }
-            if e <= s { return "Outro: Das Ende muss nach dem Anfang liegen." }
-            if duration > 0 && e > duration { return "Outro: Das Ende liegt hinter der Folgenlänge." }
-        }
+        guard let s = introStart, let e = introEnd else { return "Anfang und Ende werden benötigt." }
+        if e <= s { return "Das Ende muss nach dem Anfang liegen." }
+        if duration > 0 && e > duration { return "Das Ende liegt hinter der Folgenlänge." }
         return nil
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            PlayerPanelHeader(title: "Intro & Outro bearbeiten",
+            PlayerPanelHeader(title: "Intro bearbeiten",
                               subtitle: "\(vm.series.title) · \(vm.episode.code)",
                               onClose: onClose)
             ScrollView {
@@ -52,13 +39,6 @@ struct PlayerIntroEditorPanel: View {
                     PlayerTimeAdjustRow(title: "Intro-Anfang", value: $introStart, vm: vm)
                     PlayerTimeAdjustRow(title: "Intro-Ende", value: $introEnd, vm: vm)
 
-                    Text("OUTRO (OPTIONAL)")
-                        .font(.system(.caption, design: .rounded).weight(.bold))
-                        .foregroundStyle(Theme.textTertiary)
-                        .padding(.top, 4)
-                    PlayerTimeAdjustRow(title: "Outro-Anfang", value: $outroStart, vm: vm)
-                    PlayerTimeAdjustRow(title: "Outro-Ende", value: $outroEnd, vm: vm)
-
                     Text("GELTUNGSBEREICH")
                         .font(.system(.caption, design: .rounded).weight(.bold))
                         .foregroundStyle(Theme.textTertiary)
@@ -69,7 +49,7 @@ struct PlayerIntroEditorPanel: View {
                     }
                     .pickerStyle(.segmented)
 
-                    if let error = validationError, introTouched || outroTouched {
+                    if let error = validationError, introTouched {
                         Text(error)
                             .font(.system(.footnote, design: .rounded))
                             .foregroundStyle(Color.red)
@@ -138,7 +118,7 @@ struct PlayerIntroEditorPanel: View {
                     .foregroundStyle(own == nil ? Theme.textTertiary : Theme.accent)
             }
             Text(own == nil
-                 ? "Ohne genaue Zeiten springt „Intro überspringen“ um diese Dauer weiter. Bisher gilt die Einstellung für alle Serien."
+                 ? "Ohne genaue Zeiten springt „Intro überspringen“ um diese Dauer weiter. Standard sind \(IntroLength.standard) Sekunden."
                  : (own?.episode == nil ? "Gilt für die ganze Serie." : "Gilt nur für diese Folge."))
                 .font(.system(.footnote, design: .rounded))
                 .foregroundStyle(Theme.textSecondary)
@@ -202,8 +182,6 @@ struct PlayerIntroEditorPanel: View {
         let d = vm.editorDefaults
         introStart = d.introStart
         introEnd = d.introEnd
-        outroStart = d.outroStart
-        outroEnd = d.outroEnd
         if let existing = vm.customSkip {
             wholeSeason = existing.episode == nil
         } else {
@@ -215,10 +193,8 @@ struct PlayerIntroEditorPanel: View {
         guard validationError == nil else { return }
         vm.saveCustomSkip(
             wholeSeason: wholeSeason,
-            introStart: introTouched ? introStart : nil,
-            introEnd: introTouched ? introEnd : nil,
-            outroStart: outroTouched ? outroStart : nil,
-            outroEnd: outroTouched ? outroEnd : nil
+            introStart: introStart,
+            introEnd: introEnd
         )
         onClose()
     }

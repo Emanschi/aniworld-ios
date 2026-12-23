@@ -184,10 +184,6 @@ private struct PlayerContentView: View {
             && (controlsShown || vm.isPaused || vm.isScrubbing || panel != nil)
     }
 
-    private var showNextPill: Bool {
-        vm.hasNext && vm.countdown == nil && vm.duration > 0 && vm.duration - vm.position < 120
-    }
-
     private var autoHideAllowed: Bool {
         isPlaying && !vm.isPaused && !vm.isScrubbing && panel == nil
     }
@@ -305,9 +301,7 @@ private struct PlayerContentView: View {
             if isPlaying && !locked && !vm.cast.isActive {
                 PlayerPills(
                     skip: vm.skipPill,
-                    showNext: showNextPill,
                     onSkip: { vm.skipActiveOrIntro() },
-                    onNext: { vm.playNext() },
                     controlsShown: showFull
                 )
                 .zIndex(2)
@@ -321,6 +315,9 @@ private struct PlayerContentView: View {
             stateLayer
             if let seconds = vm.countdown {
                 PlayerCountdownCard(vm: vm, seconds: seconds)
+            } else if isPlaying && !locked && !vm.cast.isActive && !showFull && vm.offersNext {
+                // The full controls have their own "Nächste Folge" button and need the space.
+                PlayerCountdownCard(vm: vm, seconds: nil)
             }
             if let days = vm.streakCelebration, !locked {
                 StreakCelebrationBanner(days: days) {

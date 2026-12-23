@@ -393,13 +393,14 @@ final class LibraryStore {
 
     /// Entry that applies to an episode: the episode's own entry first, then the season's.
     func customSkip(seriesSlug: String, season: Int, episode: Int) -> CustomSkip? {
-        customSkips[CustomSkip.key(seriesSlug: seriesSlug, season: season, episode: episode)]
-            ?? customSkips[CustomSkip.key(seriesSlug: seriesSlug, season: season, episode: nil)]
+        // Entries that only hold an outro must not hide the season's intro.
+        [episode, nil].compactMap { customSkips[CustomSkip.key(seriesSlug: seriesSlug, season: season, episode: $0)] }
+            .first { $0.hasIntro }
     }
 
     /// All entries, sorted by series and position for display.
     var customSkipList: [CustomSkip] {
-        customSkips.values.sorted { a, b in
+        customSkips.values.filter { $0.hasIntro }.sorted { a, b in
             if a.seriesSlug != b.seriesSlug { return a.seriesSlug < b.seriesSlug }
             if a.season != b.season { return a.season < b.season }
             return (a.episode ?? -1) < (b.episode ?? -1)
@@ -408,6 +409,11 @@ final class LibraryStore {
 
     func setCustomSkip(_ skip: CustomSkip) {
         var skip = skip
+        // Outro times from the Android app are not shown here, but must not get lost.
+        if !skip.hasOutro, let old = customSkips[skip.key], old.hasOutro {
+            skip.outroStart = old.outroStart
+            skip.outroEnd = old.outroEnd
+        }
         skip.updatedAt = Date()
         customSkips[skip.key] = skip
         customSkipTombstones[skip.key] = nil

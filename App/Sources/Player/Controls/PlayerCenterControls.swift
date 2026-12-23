@@ -5,7 +5,7 @@ struct PlayerCenterControls: View {
     let vm: PlayerViewModel
     /// Smaller spacing for the narrow player next to an open side panel.
     var compact = false
-    /// Extra ±1 s buttons, to set intro and outro times exactly.
+    /// Extra ±1 s buttons, to set intro times exactly.
     var fineSteps = false
     let onActivity: () -> Void
 

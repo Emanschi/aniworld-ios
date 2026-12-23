@@ -57,7 +57,7 @@ struct PlayerTopBar: View {
                     vm.pip.toggle()
                 }
             }
-            // Always available: besides language/hoster it holds the intro/outro editor.
+            // Always available: besides language/hoster it holds the intro editor.
             PlayerIconButton(systemName: "ellipsis", label: "Optionen", action: onOptions)
         }
     }
