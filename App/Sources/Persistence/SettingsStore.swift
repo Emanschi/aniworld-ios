@@ -25,29 +25,17 @@ final class SettingsStore {
     var autoplayCountdown: Int = 8 {
         didSet { defaults.set(autoplayCountdown, forKey: Keys.autoplayCountdown) }
     }
-    /// Length of the "Intro überspringen" jump, seconds.
-    var introSkipSeconds: Int = 85 {
-        didSet { defaults.set(introSkipSeconds, forKey: Keys.introSkipSeconds) }
-    }
     /// App id of the own Chromecast receiver (see `receiver/`); empty = Google's standard player.
     var castReceiverAppID: String = "" {
         didSet { defaults.set(castReceiverAppID, forKey: Keys.castReceiverAppID) }
     }
-    /// Automatic detection of intro/outro timestamps.
+    /// Shows "Intro überspringen" in the player.
     var enableSkipDetection: Bool = true {
         didSet { defaults.set(enableSkipDetection, forKey: Keys.enableSkipDetection) }
     }
     /// Automatically skip opening when timestamps are detected.
     var autoSkipIntro: Bool = false {
         didSet { defaults.set(autoSkipIntro, forKey: Keys.autoSkipIntro) }
-    }
-    /// Automatically skip ending when timestamps are detected.
-    var autoSkipEnding: Bool = false {
-        didSet { defaults.set(autoSkipEnding, forKey: Keys.autoSkipEnding) }
-    }
-    /// With autoplay on: when the outro starts, skip it and start the next episode (via the countdown).
-    var autoNextOnOutro: Bool = false {
-        didSet { defaults.set(autoNextOnOutro, forKey: Keys.autoNextOnOutro) }
     }
     /// Check that a stream's segments load before playing (slower, more reliable).
     var verifyStreams: Bool = true {
@@ -69,6 +57,14 @@ final class SettingsStore {
     var streakReminderMinutes: Int = 19 * 60 {
         didSet { defaults.set(streakReminderMinutes, forKey: Keys.streakReminderMinutes) }
     }
+    /// Erinnerung, bevor die per Sideload installierte App abläuft.
+    var sideloadReminder: Bool = false {
+        didSet { defaults.set(sideloadReminder, forKey: Keys.sideloadReminder) }
+    }
+    /// Wie viele Tage vorher erinnert wird (1...7).
+    var sideloadReminderDays: Int = 1 {
+        didSet { defaults.set(sideloadReminderDays, forKey: Keys.sideloadReminderDays) }
+    }
     /// Komprimierung heruntergeladener MP4-Folgen (Neukodierung auf dem Gerät).
     var compressDownloads: Bool = true {
         didSet { defaults.set(compressDownloads, forKey: Keys.compressDownloads) }
@@ -79,7 +75,17 @@ final class SettingsStore {
     }
     /// Gesehene Folgen nach dem Anschauen automatisch aus den Downloads löschen.
     var autoDeleteWatchedDownloads: Bool = false {
-        didSet { defaults.set(autoDeleteWatchedDownloads, forKey: Keys.autoDeleteWatchedDownloads) }
+        didSet {
+            defaults.set(autoDeleteWatchedDownloads, forKey: Keys.autoDeleteWatchedDownloads)
+        }
+    }
+    /// Nachschub für heruntergeladene Serien: pro Serie fragen, immer oder nie.
+    var refillMode: RefillMode = .ask {
+        didSet { defaults.set(refillMode.rawValue, forKey: Keys.refillMode) }
+    }
+    /// So viele ungesehene Folgen hält das Nachladen bereit.
+    var refillCount: Int = 3 {
+        didSet { defaults.set(refillCount, forKey: Keys.refillCount) }
     }
     /// Downloads nur im WLAN durchführen, um mobiles Datenvolumen zu schonen.
     var downloadOnlyOnWiFi: Bool = true {
@@ -113,20 +119,21 @@ final class SettingsStore {
         static let hosterPriority = "settings.hosterPriority"
         static let autoplayNext = "settings.autoplayNext"
         static let autoplayCountdown = "settings.autoplayCountdown"
-        static let introSkipSeconds = "settings.introSkipSeconds"
         static let castReceiverAppID = "settings.castReceiverAppID"
         static let enableSkipDetection = "settings.enableSkipDetection"
         static let autoSkipIntro = "settings.autoSkipIntro"
-        static let autoSkipEnding = "settings.autoSkipEnding"
-        static let autoNextOnOutro = "settings.autoNextOnOutro"
         static let verifyStreams = "settings.verifyStreams"
         static let notifyNewEpisodes = "settings.notifyNewEpisodes"
         static let notifyAppUpdates = "settings.notifyAppUpdates"
+        static let sideloadReminder = "settings.sideloadReminder"
+        static let sideloadReminderDays = "settings.sideloadReminderDays"
         static let streakReminders = "settings.streakReminders"
         static let streakReminderMinutes = "settings.streakReminderMinutes"
         static let compressDownloads = "settings.compressDownloads"
         static let downloadQuality = "settings.downloadQuality"
         static let autoDeleteWatchedDownloads = "settings.autoDeleteWatchedDownloads"
+        static let refillMode = "settings.refillMode"
+        static let refillCount = "settings.refillCount"
         static let downloadOnlyOnWiFi = "settings.downloadOnlyOnWiFi"
         static let streamQualityWiFi = "settings.streamQualityWiFi"
         static let streamQualityCellular = "settings.streamQualityCellular"
@@ -135,75 +142,86 @@ final class SettingsStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        // Assigning inside init does not trigger didSet.
+        load()
+    }
+
+    /// Reads all stored values. Also called after sync wrote values of another device; only real changes are
+    /// assigned, so views and `didSet` don't react to the rest.
+    func load() {
+        func assign<T: Equatable>(_ path: ReferenceWritableKeyPath<SettingsStore, T>, _ value: T?) {
+            if let value, self[keyPath: path] != value { self[keyPath: path] = value }
+        }
+        func bool(_ key: String) -> Bool? {
+            defaults.object(forKey: key) == nil ? nil : defaults.bool(forKey: key)
+        }
+        func int(_ key: String, _ range: ClosedRange<Int>) -> Int? {
+            defaults.object(forKey: key) == nil
+                ? nil : min(max(defaults.integer(forKey: key), range.lowerBound), range.upperBound)
+        }
+        func choice<T: RawRepresentable>(_ key: String) -> T? where T.RawValue == String {
+            defaults.string(forKey: key).flatMap { T(rawValue: $0) }
+        }
+
         if let raw = defaults.array(forKey: Keys.languagePriority) as? [String] {
-            languagePriority = Self.normalize(raw.compactMap { StreamLanguage(rawValue: $0) })
+            assign(\.languagePriority, Self.normalize(raw.compactMap { StreamLanguage(rawValue: $0) }))
         }
         if let hosters = defaults.array(forKey: Keys.hosterPriority) as? [String], !hosters.isEmpty {
-            hosterPriority = hosters
+            assign(\.hosterPriority, hosters)
         }
-        if defaults.object(forKey: Keys.autoplayNext) != nil {
-            autoplayNext = defaults.bool(forKey: Keys.autoplayNext)
-        }
-        if defaults.object(forKey: Keys.autoplayCountdown) != nil {
-            autoplayCountdown = max(defaults.integer(forKey: Keys.autoplayCountdown), 1)
-        }
-        if defaults.object(forKey: Keys.introSkipSeconds) != nil {
-            introSkipSeconds = max(defaults.integer(forKey: Keys.introSkipSeconds), 1)
-        }
-        if let appID = defaults.string(forKey: Keys.castReceiverAppID) {
-            castReceiverAppID = appID
-        }
-        if defaults.object(forKey: Keys.enableSkipDetection) != nil {
-            enableSkipDetection = defaults.bool(forKey: Keys.enableSkipDetection)
-        }
-        if defaults.object(forKey: Keys.autoSkipIntro) != nil {
-            autoSkipIntro = defaults.bool(forKey: Keys.autoSkipIntro)
-        }
-        if defaults.object(forKey: Keys.autoSkipEnding) != nil {
-            autoSkipEnding = defaults.bool(forKey: Keys.autoSkipEnding)
-        }
-        if defaults.object(forKey: Keys.autoNextOnOutro) != nil {
-            autoNextOnOutro = defaults.bool(forKey: Keys.autoNextOnOutro)
-        }
-        if defaults.object(forKey: Keys.verifyStreams) != nil {
-            verifyStreams = defaults.bool(forKey: Keys.verifyStreams)
-        }
-        if defaults.object(forKey: Keys.notifyNewEpisodes) != nil {
-            notifyNewEpisodes = defaults.bool(forKey: Keys.notifyNewEpisodes)
-        }
-        if defaults.object(forKey: Keys.notifyAppUpdates) != nil {
-            notifyAppUpdates = defaults.bool(forKey: Keys.notifyAppUpdates)
-        }
-        if defaults.object(forKey: Keys.streakReminders) != nil {
-            streakReminders = defaults.bool(forKey: Keys.streakReminders)
-        }
-        if defaults.object(forKey: Keys.streakReminderMinutes) != nil {
-            streakReminderMinutes = min(max(defaults.integer(forKey: Keys.streakReminderMinutes), 0), 24 * 60 - 1)
-        }
-        if defaults.object(forKey: Keys.compressDownloads) != nil {
-            compressDownloads = defaults.bool(forKey: Keys.compressDownloads)
-        }
-        if let rawQuality = defaults.string(forKey: Keys.downloadQuality),
-           let quality = DownloadQuality(rawValue: rawQuality) {
-            downloadQuality = quality
-        }
-        if defaults.object(forKey: Keys.autoDeleteWatchedDownloads) != nil {
-            autoDeleteWatchedDownloads = defaults.bool(forKey: Keys.autoDeleteWatchedDownloads)
-        }
-        if defaults.object(forKey: Keys.downloadOnlyOnWiFi) != nil {
-            downloadOnlyOnWiFi = defaults.bool(forKey: Keys.downloadOnlyOnWiFi)
-        }
-        if let raw = defaults.string(forKey: Keys.streamQualityWiFi), let value = StreamQuality(rawValue: raw) {
-            streamQualityWiFi = value
-        }
-        if let raw = defaults.string(forKey: Keys.streamQualityCellular), let value = StreamQuality(rawValue: raw) {
-            streamQualityCellular = value
-        }
-        if defaults.object(forKey: Keys.warnOnCellularStreaming) != nil {
-            warnOnCellularStreaming = defaults.bool(forKey: Keys.warnOnCellularStreaming)
-        }
+        assign(\.autoplayNext, bool(Keys.autoplayNext))
+        assign(\.autoplayCountdown, int(Keys.autoplayCountdown, 1...60))
+        assign(\.castReceiverAppID, defaults.string(forKey: Keys.castReceiverAppID))
+        assign(\.enableSkipDetection, bool(Keys.enableSkipDetection))
+        assign(\.autoSkipIntro, bool(Keys.autoSkipIntro))
+        assign(\.verifyStreams, bool(Keys.verifyStreams))
+        assign(\.notifyNewEpisodes, bool(Keys.notifyNewEpisodes))
+        assign(\.notifyAppUpdates, bool(Keys.notifyAppUpdates))
+        assign(\.streakReminders, bool(Keys.streakReminders))
+        assign(\.streakReminderMinutes, int(Keys.streakReminderMinutes, 0...(24 * 60 - 1)))
+        assign(\.sideloadReminder, bool(Keys.sideloadReminder))
+        assign(\.sideloadReminderDays, int(Keys.sideloadReminderDays, 1...7))
+        assign(\.compressDownloads, bool(Keys.compressDownloads))
+        assign(\.downloadQuality, choice(Keys.downloadQuality))
+        assign(\.autoDeleteWatchedDownloads, bool(Keys.autoDeleteWatchedDownloads))
+        assign(\.refillMode, choice(Keys.refillMode))
+        assign(\.refillCount, int(Keys.refillCount, 1...10))
+        assign(\.downloadOnlyOnWiFi, bool(Keys.downloadOnlyOnWiFi))
+        assign(\.streamQualityWiFi, choice(Keys.streamQualityWiFi))
+        assign(\.streamQualityCellular, choice(Keys.streamQualityCellular))
+        assign(\.warnOnCellularStreaming, bool(Keys.warnOnCellularStreaming))
     }
+
+    /// Everything that is synced. New settings must be added here.
+    static let synced: [SyncedSetting] = [
+        .init(Keys.languagePriority, .list(StreamLanguage.allCases.map(\.rawValue))),
+        .init(Keys.hosterPriority, .list(nil)),
+        .init(Keys.autoplayNext, .bool),
+        .init(Keys.autoplayCountdown, .int(1...60)),
+        .init(Keys.castReceiverAppID, .text(nil)),
+        .init(Keys.enableSkipDetection, .bool),
+        .init(Keys.autoSkipIntro, .bool),
+        .init(Keys.verifyStreams, .bool),
+        .init(Keys.notifyNewEpisodes, .bool),
+        .init(Keys.notifyAppUpdates, .bool),
+        .init(Keys.streakReminders, .bool),
+        .init(Keys.streakReminderMinutes, .int(0...(24 * 60 - 1))),
+        .init(Keys.sideloadReminder, .bool),
+        .init(Keys.sideloadReminderDays, .int(1...7)),
+        .init(Keys.compressDownloads, .bool),
+        .init(Keys.downloadQuality, .text(DownloadQuality.allCases.map(\.rawValue))),
+        .init(Keys.autoDeleteWatchedDownloads, .bool),
+        .init(Keys.refillMode, .text(RefillMode.allCases.map(\.rawValue))),
+        .init(Keys.refillCount, .int(1...10)),
+        .init(Keys.downloadOnlyOnWiFi, .bool),
+        .init(Keys.streamQualityWiFi, .text(StreamQuality.allCases.map(\.rawValue))),
+        .init(Keys.streamQualityCellular, .text(StreamQuality.allCases.map(\.rawValue))),
+        .init(Keys.warnOnCellularStreaming, .bool),
+        // Choices the views remember themselves (`@AppStorage`).
+        .init("favoritesSort", .text(FavoritesSort.allCases.map(\.rawValue))),
+        .init("calendarOnlyMine", .bool),
+        .init("downloads.loadWatchedToo", .bool),
+        .init("downloads.deleteWatchedOnly", .bool),
+    ]
 
     /// Removes duplicates and appends missing languages so all three are always present.
     private static func normalize(_ list: [StreamLanguage]) -> [StreamLanguage] {
@@ -213,6 +231,20 @@ final class SettingsStore {
             result.append(lang)
         }
         return result
+    }
+}
+
+/// When finished episodes are replaced by the next ones ("Automatisch nachladen").
+enum RefillMode: String, CaseIterable, Identifiable {
+    case ask, always, off
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ask: "Pro Serie fragen"
+        case .always: "Immer"
+        case .off: "Aus"
+        }
     }
 }
 

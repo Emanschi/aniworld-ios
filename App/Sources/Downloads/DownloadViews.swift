@@ -68,6 +68,7 @@ struct DownloadsView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(SettingsStore.self) private var settings
+    @Environment(LibraryStore.self) private var library
     @State private var confirmDeleteAll = false
     @State private var seriesToDelete: SeriesGroup?
 
@@ -125,16 +126,22 @@ struct DownloadsView: View {
                 Button(role: .destructive) {
                     confirmDeleteAll = true
                 } label: {
-                    Label("Alle löschen", systemImage: "trash")
+                    Label("Downloads löschen", systemImage: "trash")
                 }
                 .disabled(downloads.records.isEmpty)
             }
         }
-        .confirmationDialog("Alle Downloads löschen?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
-            Button("Alle löschen", role: .destructive) {
+        .confirmationDialog("Downloads löschen?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+            let watched = downloads.finished(watchedOnly: true).count
+            if watched > 0 {
+                Button("Nur gesehene löschen (\(watched))", role: .destructive) { downloads.deleteWatched() }
+            }
+            Button("Alle löschen (\(downloads.records.count))", role: .destructive) {
                 downloads.deleteAll()
             }
             Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Belegt sind \(DownloadFormat.bytes(downloads.totalBytes)). Dein Fortschritt bleibt erhalten.")
         }
         .confirmationDialog(
             "Downloads von „\(seriesToDelete?.series.title ?? "Serie")“ löschen?",
@@ -145,7 +152,13 @@ struct DownloadsView: View {
             titleVisibility: .visible,
             presenting: seriesToDelete
         ) { group in
-            Button("Alle Downloads dieser Serie löschen", role: .destructive) {
+            let watched = downloads.finished(seriesSlug: group.series.slug, watchedOnly: true).count
+            if watched > 0 {
+                Button("Nur gesehene löschen (\(watched))", role: .destructive) {
+                    downloads.deleteWatched(seriesSlug: group.series.slug)
+                }
+            }
+            Button("Alle löschen (\(group.records.count))", role: .destructive) {
                 downloads.deleteAll(seriesSlug: group.series.slug)
             }
             Button("Abbrechen", role: .cancel) {}
@@ -181,7 +194,7 @@ struct DownloadsView: View {
                         Text("Gesehene Folgen automatisch löschen")
                             .font(.subheadline)
                             .foregroundStyle(.white)
-                        Text("Löscht eine Folge, sobald du sie fast ganz gesehen und den Player verlassen hast")
+                        Text("Löscht eine Folge, sobald du sie gesehen und den Player verlassen hast – auch wenn du sie auf einem anderen Gerät geschaut hast")
                             .font(.caption)
                             .foregroundStyle(Theme.textSecondary)
                     }
@@ -216,7 +229,7 @@ struct DownloadsView: View {
                 Section {
                     ForEach(group.records) { record in
                         Button {
-                            play(record, in: group.records)
+                            play(record)
                         } label: {
                             recordRow(record)
                         }
@@ -268,6 +281,11 @@ struct DownloadsView: View {
                     .foregroundStyle(Theme.textSecondary)
             }
             Spacer(minLength: 0)
+            if library.progress(for: record.episode)?.watched == true {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Theme.success)
+                    .accessibilityLabel("Gesehen")
+            }
         }
         .contentShape(Rectangle())
     }
@@ -339,11 +357,10 @@ struct DownloadsView: View {
         return parts.joined(separator: " · ")
     }
 
-    private func play(_ record: DownloadRecord, in records: [DownloadRecord]) {
-        let sameSeason: [EpisodeRef] = records
-            .filter { $0.episode.season == record.episode.season }
-            .map { $0.episode }
-        playback.play(series: record.series, episode: record.episode, seasonEpisodes: sameSeason,
+    private func play(_ record: DownloadRecord) {
+        // The player loads the season itself: only with the full list "next" doesn't skip episodes that are
+        // not downloaded.
+        playback.play(series: record.series, episode: record.episode,
                       language: record.language, fromStart: false)
     }
 }

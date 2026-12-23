@@ -5,6 +5,7 @@ import AniworldKit
 struct PlayerEpisodePanel: View {
     let vm: PlayerViewModel
     let onClose: () -> Void
+    @Environment(LibraryStore.self) private var library
 
     private var subtitle: String {
         let season = vm.episode.season
@@ -63,6 +64,11 @@ struct PlayerEpisodePanel: View {
                     Image(systemName: "waveform")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(Theme.accent)
+                } else if library.progress(for: ep)?.watched == true {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.success)
+                        .accessibilityLabel("Gesehen")
                 }
             }
             .padding(.horizontal, 12)

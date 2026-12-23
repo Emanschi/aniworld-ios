@@ -16,6 +16,11 @@ final class EpisodeWatcher {
     private(set) var authorizationStatus: UNAuthorizationStatus = .notDetermined
     /// Von einem Tap auf eine Mitteilung gesetzt; die Oberfläche öffnet die Serie und setzt es zurück.
     var pendingOpenSeries: SeriesSummary?
+    /// Angetippte Mitteilung, bevor geprüft ist, ob gerade etwas anderes oben liegt (z. B. der Player).
+    var tappedSeries: SeriesSummary?
+
+    /// Neue Folgen je Favorit, seit die Serie zuletzt geöffnet wurde (Markierung am Cover).
+    private var unseenBySlug: [String: [String]] = [:]
 
     @ObservationIgnored private let service: AniworldService
     @ObservationIgnored private let library: LibraryStore
@@ -26,6 +31,8 @@ final class EpisodeWatcher {
 
     private static let maxSeriesPerRun = 30
     private static let activeCheckInterval: TimeInterval = 30 * 60
+    /// Ohne Mitteilungen geht es nur um die Markierung am Cover, das spart Anfragen.
+    private static let quietCheckInterval: TimeInterval = 3 * 60 * 60
     private static let lastCheckKey = "episodeWatcher.lastCheckAt"
     private static let lastAutoRunKey = "episodeWatcher.lastAutoRunAt"
 
@@ -37,6 +44,28 @@ final class EpisodeWatcher {
         self.snapshots = snapshots
         self.defaults = defaults
         if let stored = defaults.object(forKey: Self.lastCheckKey) as? Date { lastCheckAt = stored }
+        refreshUnseen()
+    }
+
+    // MARK: Markierung „Neue Folge“
+
+    /// Ungesehene neue Folgen eines Favoriten.
+    func newEpisodeCount(_ slug: String) -> Int {
+        guard let ids = unseenBySlug[slug], library.isFavorite(slug) else { return 0 }
+        return ids.filter { library.progressByEpisode[$0]?.watched != true }.count
+    }
+
+    /// Die Serie wurde geöffnet: Markierung entfernen.
+    func markSeen(_ slug: String) {
+        guard var entry = snapshots.entry(for: slug), entry.unseen?.isEmpty == false else { return }
+        entry.unseen = nil
+        snapshots.set(entry, for: slug)
+        snapshots.save()
+        refreshUnseen()
+    }
+
+    private func refreshUnseen() {
+        unseenBySlug = snapshots.entries.compactMapValues { $0.unseen }.filter { !$0.value.isEmpty }
     }
 
     // MARK: Setup
@@ -44,7 +73,7 @@ final class EpisodeWatcher {
     /// Muss beim Start (`App.init`) aufgerufen werden, bevor die App fertig gestartet ist.
     func configure() {
         notificationDelegate.onOpenSeries = { [weak self] (summary: SeriesSummary) in
-            self?.pendingOpenSeries = summary
+            self?.tappedSeries = summary
         }
         UNUserNotificationCenter.current().delegate = notificationDelegate
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTaskIdentifier, using: nil) { [weak self] (task: BGTask) in
@@ -78,6 +107,12 @@ final class EpisodeWatcher {
         return granted
     }
 
+    /// Fragt nur, wenn iOS noch nie gefragt hat (z. B. weil die Einstellung von einem anderen Gerät kommt).
+    func requestAuthorizationIfUndecided() async {
+        await refreshAuthorizationStatus()
+        if authorizationStatus == .notDetermined { _ = await requestAuthorization() }
+    }
+
     // MARK: Triggers
 
     var isBackgroundWorkEnabled: Bool { settings.notifyNewEpisodes || settings.notifyAppUpdates }
@@ -96,9 +131,11 @@ final class EpisodeWatcher {
     /// Beim Aktivieren der App: prüft, wenn die letzte automatische Prüfung länger als ~30 Min. her ist.
     func runIfDue() async {
         await refreshAuthorizationStatus()
-        guard isBackgroundWorkEnabled, !isChecking else { return }
+        guard !isChecking else { return }
+        let interval = isBackgroundWorkEnabled && settings.notifyNewEpisodes
+            ? Self.activeCheckInterval : Self.quietCheckInterval
         if let last = defaults.object(forKey: Self.lastAutoRunKey) as? Date,
-           Date().timeIntervalSince(last) < Self.activeCheckInterval { return }
+           Date().timeIntervalSince(last) < interval { return }
         await runAllChecks()
     }
 
@@ -115,9 +152,7 @@ final class EpisodeWatcher {
 
     private func runAllChecks() async {
         defaults.set(Date(), forKey: Self.lastAutoRunKey)
-        if settings.notifyNewEpisodes {
-            _ = await checkNow()
-        }
+        _ = await checkNow()
         if settings.notifyAppUpdates, !Task.isCancelled {
             await AppUpdateChecker.shared.checkAndNotify()
         }
@@ -157,10 +192,11 @@ final class EpisodeWatcher {
             let found: [EpisodeRef]? = await checkSeries(favorite.series)
             if let found = found, !found.isEmpty {
                 total += found.count
-                await postNotification(series: favorite.series, episodes: found)
+                if settings.notifyNewEpisodes { await postNotification(series: favorite.series, episodes: found) }
             }
         }
         snapshots.save()
+        refreshUnseen()
         return total
     }
 
@@ -209,7 +245,10 @@ final class EpisodeWatcher {
                 counts[String(number)] = -1
             }
 
-            snapshots.set(EpisodeSnapshotEntry(counts: counts, checkedAt: Date()), for: series.slug)
+            // Erst jetzt lesen: Während des Ladens kann die Serie geöffnet worden sein.
+            let known: [String] = snapshots.entry(for: series.slug)?.unseen ?? []
+            let unseen: [String] = known + newEpisodes.map(\.id).filter { !known.contains($0) }
+            snapshots.set(EpisodeSnapshotEntry(counts: counts, checkedAt: Date(), unseen: unseen), for: series.slug)
             return newEpisodes
         } catch {
             return nil

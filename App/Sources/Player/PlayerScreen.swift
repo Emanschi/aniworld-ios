@@ -58,6 +58,8 @@ struct PlayerScreen: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
+                // The swipe that opened Control Center etc. must not leave a changed brightness or volume.
+                PlayerSwipeUndo.undoIfRecent()
                 viewModel?.saveProgress()
                 library.flush()
                 if phase == .background { viewModel?.flushStats() }
@@ -120,6 +122,30 @@ enum PlayerBrightness {
     }
 }
 
+/// Remembers brightness and volume from before a swipe. If the app loses focus during or right after it,
+/// the swipe was meant for the system and is taken back.
+@MainActor
+enum PlayerSwipeUndo {
+    private static var brightness: CGFloat?
+    private static var volume: Float?
+    private static var lastChange = Date.distantPast
+
+    static func begin(brightness: CGFloat?, volume: Float?) {
+        self.brightness = brightness
+        self.volume = volume
+        lastChange = Date()
+    }
+
+    static func noteChange() { lastChange = Date() }
+
+    static func undoIfRecent() {
+        defer { brightness = nil; volume = nil }
+        guard Date().timeIntervalSince(lastChange) < 0.6 else { return }
+        if let brightness { PlayerBrightness.set(brightness) }
+        if let volume { VolumeController.shared.setVolume(volume) }
+    }
+}
+
 // MARK: - Content
 
 private struct HideKey: Hashable {
@@ -131,6 +157,7 @@ private struct HideKey: Hashable {
 private struct PlayerContentView: View {
     let vm: PlayerViewModel
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var controlsShown = true
     @State private var activityToken = 0
     @State private var panel: PlayerPanel?
@@ -153,11 +180,8 @@ private struct PlayerContentView: View {
 
     /// Full controls are visible.
     private var showFull: Bool {
-        isPlaying && !locked && !vm.cast.isActive && vm.countdown == nil && (controlsShown || vm.isPaused || vm.isScrubbing)
-    }
-
-    private var showNextPill: Bool {
-        vm.hasNext && vm.countdown == nil && vm.duration > 0 && vm.duration - vm.position < 120
+        isPlaying && !locked && !vm.cast.isActive && vm.countdown == nil
+            && (controlsShown || vm.isPaused || vm.isScrubbing || panel != nil)
     }
 
     private var autoHideAllowed: Bool {
@@ -165,75 +189,22 @@ private struct PlayerContentView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            surface
-            if isPlaying && !vm.cast.isActive {
-                PlayerGestureLayer(
-                    onTap: handleTap,
-                    onDoubleTap: handleDoubleTap,
-                    onVerticalSwipe: handleVerticalSwipe,
-                    onSwipeEnd: handleSwipeEnd
-                )
-            }
-            if vm.cast.isActive {
-                CastRemoteView(vm: vm)
-            }
-            feedbackLayer
-            if let hudState {
-                HStack {
-                    if hudState.kind == .brightness {
-                        PlayerHUDBar(state: hudState)
-                            .padding(.leading, 36)
-                        Spacer()
-                    } else {
-                        Spacer()
-                        PlayerHUDBar(state: hudState)
-                            .padding(.trailing, 36)
-                    }
+        GeometryReader { geo in
+            let layout = PlayerPanelLayout.layout(for: geo.size)
+            let open = panel != nil
+            ZStack {
+                Color.black.ignoresSafeArea()
+                // The whole player moves aside, so its normal controls stay usable next to the panel.
+                stage(compact: open && geo.size.width - layout.width < 520)
+                    .padding(.trailing, open ? layout.width : 0)
+                    .padding(.bottom, open ? layout.height : 0)
+                if let panel {
+                    PlayerPanelHost(panel: panel, vm: vm, layout: layout, onClose: closePanel,
+                                    onOpen: { openPanel($0) })
                 }
-                .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                .allowsHitTesting(false)
-                .zIndex(8)
-            }
-            controlsLayer
-            lockLayer
-            if isPlaying && !locked && !vm.cast.isActive {
-                PlayerPills(
-                    skip: vm.skipPill,
-                    showNext: showNextPill,
-                    onSkip: { vm.skipActiveOrIntro() },
-                    onNext: { vm.playNext() },
-                    controlsShown: showFull
-                )
-                .zIndex(2)
-                if vm.noIntroPromptVisible && panel == nil {
-                    PlayerIntroPrompt(vm: vm, controlsShown: showFull) {
-                        vm.dismissIntroPrompt()
-                        openPanel(.introEditor)
-                    }
+                if vm.cellularWarningVisible {
+                    CellularWarningCard(vm: vm)
                 }
-            }
-            stateLayer
-            if let seconds = vm.countdown {
-                PlayerCountdownCard(vm: vm, seconds: seconds)
-            }
-            if let days = vm.streakCelebration, !locked {
-                StreakCelebrationBanner(days: days) {
-                    withAnimation(.easeInOut(duration: 0.25)) { vm.dismissStreakCelebration() }
-                }
-                .zIndex(9)
-            }
-            if case .failed(let message) = vm.cast.phase {
-                CastErrorBanner(message: message) {
-                    withAnimation(.easeInOut(duration: 0.25)) { vm.cast.dismissError() }
-                }
-                .zIndex(9)
-            }
-            panelLayer
-            if vm.cellularWarningVisible {
-                CellularWarningCard(vm: vm)
-                    .zIndex(10)
             }
         }
         .animation(.easeInOut(duration: 0.2), value: vm.cellularWarningVisible)
@@ -244,6 +215,14 @@ private struct PlayerContentView: View {
             try? await Task.sleep(nanoseconds: 3_500_000_000)
             if Task.isCancelled { return }
             withAnimation(.easeInOut(duration: 0.25)) { controlsShown = false }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // A cancelled drag reports no end.
+            if phase != .active, isActivelySwiping { handleSwipeEnd() }
+        }
+        .onChange(of: vm.cast.isActive) { _, casting in
+            // The remote control replaces the player controls and needs the full width.
+            if casting { closePanel() }
         }
         .onChange(of: vm.isPaused) { _, paused in
             if paused { controlsShown = true }
@@ -285,6 +264,77 @@ private struct PlayerContentView: View {
         }
     }
 
+    /// Video, gestures, controls and cards.
+    private func stage(compact: Bool) -> some View {
+        ZStack {
+            surface
+            if isPlaying && !vm.cast.isActive {
+                PlayerGestureLayer(
+                    onTap: handleTap,
+                    onDoubleTap: handleDoubleTap,
+                    onVerticalSwipe: handleVerticalSwipe,
+                    onSwipeEnd: handleSwipeEnd
+                )
+            }
+            if vm.cast.isActive {
+                CastRemoteView(vm: vm)
+            }
+            feedbackLayer
+            if let hudState {
+                HStack {
+                    if hudState.kind == .brightness {
+                        PlayerHUDBar(state: hudState)
+                            .padding(.leading, 36)
+                        Spacer()
+                    } else {
+                        Spacer()
+                        PlayerHUDBar(state: hudState)
+                            .padding(.trailing, 36)
+                    }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                .allowsHitTesting(false)
+                .zIndex(8)
+            }
+            controlsLayer(compact: compact)
+            lockLayer
+            if isPlaying && !locked && !vm.cast.isActive {
+                PlayerPills(
+                    skip: vm.skipPill,
+                    onSkip: { vm.skipActiveOrIntro() },
+                    controlsShown: showFull
+                )
+                .zIndex(2)
+                if vm.noIntroPromptVisible && panel == nil {
+                    PlayerIntroPrompt(vm: vm, controlsShown: showFull) {
+                        vm.dismissIntroPrompt()
+                        openPanel(.introEditor)
+                    }
+                }
+            }
+            stateLayer
+            if let seconds = vm.countdown {
+                PlayerCountdownCard(vm: vm, seconds: seconds)
+            } else if isPlaying && !locked && !vm.cast.isActive && !showFull && vm.offersNext {
+                // The full controls have their own "Nächste Folge" button and need the space.
+                PlayerCountdownCard(vm: vm, seconds: nil)
+            }
+            if let days = vm.streakCelebration, !locked {
+                StreakCelebrationBanner(days: days) {
+                    withAnimation(.easeInOut(duration: 0.25)) { vm.dismissStreakCelebration() }
+                }
+                .zIndex(9)
+            }
+            if case .failed(let message) = vm.cast.phase {
+                CastErrorBanner(message: message) {
+                    withAnimation(.easeInOut(duration: 0.25)) { vm.cast.dismissError() }
+                }
+                .zIndex(9)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     // MARK: Layers
 
     @ViewBuilder
@@ -317,9 +367,11 @@ private struct PlayerContentView: View {
         }
     }
 
-    private var controlsLayer: some View {
+    private func controlsLayer(compact: Bool) -> some View {
         PlayerControlsOverlay(
             vm: vm,
+            compact: compact,
+            fineSteps: panel == .introEditor,
             onPanel: { openPanel($0) },
             onLock: lock,
             onActivity: bump
@@ -371,13 +423,6 @@ private struct PlayerContentView: View {
         }
     }
 
-    @ViewBuilder
-    private var panelLayer: some View {
-        if let panel {
-            PlayerPanelHost(panel: panel, vm: vm, onClose: closePanel, onOpen: { openPanel($0) })
-        }
-    }
-
     // MARK: Actions
 
     private func bump() {
@@ -385,8 +430,9 @@ private struct PlayerContentView: View {
     }
 
     private func handleTap() {
-        if panel != nil {
-            closePanel()
+        if let panel {
+            // The intro editor has its own close button: a stray tap must not discard the entered times.
+            if panel != .introEditor { closePanel() }
             return
         }
         withAnimation(.easeInOut(duration: 0.25)) { controlsShown.toggle() }
@@ -445,14 +491,17 @@ private struct PlayerContentView: View {
     }
 
     private func handleVerticalSwipe(isLeft: Bool, deltaFraction: Double) {
-        guard !locked else { return }
+        guard !locked, scenePhase == .active else { return }
         lastSwipeAt = Date()
         if !isActivelySwiping {
             isActivelySwiping = true
             baseBrightness = Double(UIScreen.main.brightness)
             baseVolume = Double(VolumeController.shared.currentVolume)
             hudDismissTask?.cancel()
+            PlayerSwipeUndo.begin(brightness: isLeft ? CGFloat(baseBrightness) : nil,
+                                  volume: isLeft ? nil : Float(baseVolume))
         }
+        PlayerSwipeUndo.noteChange()
 
         if isLeft {
             let target = min(max(baseBrightness + deltaFraction, 0), 1)

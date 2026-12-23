@@ -1,7 +1,120 @@
 import SwiftUI
 import AniworldKit
 
+/// Overview; the switches themselves are on the pages behind it.
 struct SettingsView: View {
+    @Environment(AniworldAuthStore.self) private var auth
+    @Environment(SettingsStore.self) private var settings
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(LibrarySyncService.self) private var sync
+    @AppStorage(TutorialGate.replayKey) private var replayTutorial = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    row("AniWorld-Konto", "person.crop.circle.fill", .indigo, value: auth.isSignedIn ? "Angemeldet" : nil) {
+                        AniworldAccountSection()
+                    }
+                }
+                Section("Schauen") {
+                    row("Wiedergabe & Intro", "play.fill", Theme.accent) { PlaybackSection() }
+                    row("Sprache & Hoster", "globe", .blue, value: settings.languagePriority.first?.shortName,
+                        editable: true) { PrioritySection() }
+                    row("Qualität & mobile Daten", "antenna.radiowaves.left.and.right", .green) { MobileDataSection() }
+                    row("Chromecast", "tv", .teal) { CastSettingsSection() }
+                }
+                Section("Downloads & Daten") {
+                    row("Downloads", "arrow.down", .orange, value: DownloadFormat.bytes(downloads.totalBytes)) {
+                        RefillSettingsSection()
+                        DownloadsSettingsSection()
+                        DownloadFolderSection()
+                    }
+                    row("Synchronisierung", "icloud.fill", .cyan, value: sync.isConfigured ? "An" : "Aus") { SyncSection() }
+                    row("Statistik & Verlauf", "chart.bar.fill", Theme.accentPink) { DataSection() }
+                }
+                Section("App") {
+                    row("Mitteilungen", "bell.fill", .red) {
+                        NotificationsSection()
+                        SideloadReminderSection()
+                    }
+                    row("Updates & Neuigkeiten", "sparkles", .purple, value: AppVersion.version) {
+                        UpdatesSettingsSection()
+                    }
+                    Button { replayTutorial = true } label: {
+                        SettingsRowLabel(title: "Tutorial ansehen", icon: "graduationcap.fill", color: .mint)
+                    }
+                    row("Info & Lizenzen", "info", .gray) { InfoSection() }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .navigationTitle("Einstellungen")
+        }
+    }
+
+    private func row<Content: View>(_ title: String, _ icon: String, _ color: Color, value: String? = nil,
+                                    editable: Bool = false,
+                                    @ViewBuilder content: @escaping () -> Content) -> some View {
+        NavigationLink {
+            SettingsPage(title: title, editable: editable, content: content)
+        } label: {
+            SettingsRowLabel(title: title, icon: icon, color: color, value: value)
+        }
+    }
+}
+
+private struct SettingsRowLabel: View {
+    let title: String
+    let icon: String
+    let color: Color
+    var value: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 29, height: 29)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(color))
+            Text(title)
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            if let value {
+                Text(value)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// One page of the settings with the look of the overview.
+private struct SettingsPage<Content: View>: View {
+    let title: String
+    let editable: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Form { content() }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if editable {
+                    ToolbarItem(placement: .topBarTrailing) { EditButton() }
+                }
+            }
+    }
+}
+
+// MARK: Data
+
+private struct DataSection: View {
     @Environment(LibraryStore.self) private var library
     @Environment(WatchStatsStore.self) private var stats
     @State private var confirmResetStats = false
@@ -9,60 +122,71 @@ struct SettingsView: View {
     @State private var confirmReset = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                AniworldAccountSection()
-                PrioritySection()
-                PlaybackSection()
-                MobileDataSection()
-                CastSettingsSection()
-                DownloadsSettingsSection()
-                DownloadFolderSection()
-                SyncSection()
-                NotificationsSection()
-                dataSection
-                UpdatesSettingsSection()
-                InfoSection()
-            }
-            .scrollContentBackground(.hidden)
-            .background(AppBackground())
-            .navigationTitle("Einstellungen")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { EditButton() }
-            }
-            .confirmationDialog("Statistik zurücksetzen?", isPresented: $confirmResetStats, titleVisibility: .visible) {
-                Button("Statistik zurücksetzen", role: .destructive) { stats.reset() }
-                Button("Abbrechen", role: .cancel) {}
-            } message: {
-                Text("Alle gespeicherten Statistiken werden gelöscht, auch auf deinen anderen Geräten (bei aktivem iCloud-Sync).")
-            }
-            .confirmationDialog("Gesamten Verlauf löschen?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
-                Button("Verlauf löschen", role: .destructive) { library.clearHistory() }
-                Button("Abbrechen", role: .cancel) {}
-            }
-            .confirmationDialog(
-                "Alles zurücksetzen?",
-                isPresented: $confirmReset,
-                titleVisibility: .visible
-            ) {
-                Button("Alles zurücksetzen", role: .destructive) { library.resetAll() }
-                Button("Abbrechen", role: .cancel) {}
-            } message: {
-                Text("Favoriten, Verlauf, Fortschritt und eigene Intro-Zeiten werden unwiderruflich gelöscht.")
-            }
-        }
-    }
-
-    private var dataSection: some View {
-        Section("Daten") {
+        Section {
             NavigationLink {
                 StatsView()
             } label: {
-                Label("Statistiken", systemImage: "chart.bar.xaxis")
+                Label("Statistiken ansehen", systemImage: "chart.bar.xaxis")
             }
-            Button("Statistik zurücksetzen", role: .destructive) { confirmResetStats = true }
+        }
+        Section("Löschen") {
             Button("Verlauf löschen", role: .destructive) { confirmClearHistory = true }
+                .confirmationDialog("Gesamten Verlauf löschen?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+                    Button("Verlauf löschen", role: .destructive) { library.clearHistory() }
+                    Button("Abbrechen", role: .cancel) {}
+                }
+            Button("Statistik zurücksetzen", role: .destructive) { confirmResetStats = true }
+                .confirmationDialog("Statistik zurücksetzen?", isPresented: $confirmResetStats, titleVisibility: .visible) {
+                    Button("Statistik zurücksetzen", role: .destructive) { stats.reset() }
+                    Button("Abbrechen", role: .cancel) {}
+                } message: {
+                    Text("Alle gespeicherten Statistiken werden gelöscht, auch auf deinen anderen Geräten (bei aktivem iCloud-Sync).")
+                }
             Button("Alles zurücksetzen", role: .destructive) { confirmReset = true }
+                .confirmationDialog("Alles zurücksetzen?", isPresented: $confirmReset, titleVisibility: .visible) {
+                    Button("Alles zurücksetzen", role: .destructive) { library.resetAll() }
+                    Button("Abbrechen", role: .cancel) {}
+                } message: {
+                    Text("Favoriten, Verlauf, Fortschritt und eigene Intro-Zeiten werden unwiderruflich gelöscht.")
+                }
+        }
+    }
+}
+
+// MARK: Refill
+
+private struct RefillSettingsSection: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(DownloadManager.self) private var downloads
+
+    var body: some View {
+        @Bindable var settings = settings
+        Section {
+            Picker("Automatisch nachladen", selection: $settings.refillMode) {
+                ForEach(RefillMode.allCases) { Text($0.title).tag($0) }
+            }
+            if settings.refillMode != .off {
+                Stepper(value: $settings.refillCount, in: 1...10) {
+                    HStack {
+                        Text("Folgen bereithalten")
+                        Spacer()
+                        Text("\(settings.refillCount)").foregroundStyle(Theme.textSecondary)
+                    }
+                }
+                ForEach(downloads.refill.activeSeries) { series in
+                    HStack {
+                        Label(series.title, systemImage: "arrow.triangle.2.circlepath").lineLimit(1)
+                        Spacer()
+                        Button("Beenden") { downloads.refill.deactivate(series.slug) }
+                            .font(.footnote)
+                            .buttonStyle(.borderless)
+                    }
+                }
+            }
+        } header: {
+            Text("Nachladen")
+        } footer: {
+            Text("Hält von einer Serie immer die nächsten Folgen bereit: Hast du eine gesehen, wird sie gelöscht und die nächste im WLAN geladen. „Pro Serie fragen“ fragt, wenn du viele Folgen auf einmal lädst. „Immer“ gilt für jede Serie, von der du etwas herunterlädst.")
         }
     }
 }
@@ -172,7 +296,7 @@ private struct SyncSection: View {
         } header: {
             Text("Synchronisierung")
         } footer: {
-            Text("Die Daten liegen in einem versteckten Unterordner „.aniworld-sync“ des gewählten Ordners. Wähle auf jedem Gerät denselben Ordner in iCloud Drive (z. B. „AniWorld“; der oberste iCloud-Drive-Ordner selbst geht nicht); danach werden Favoriten, Verlauf, Fortschritt, Sprachen und eigene Intro-Zeiten automatisch abgeglichen.")
+            Text("Die Daten liegen in einem versteckten Unterordner „.aniworld-sync“ des gewählten Ordners. Wähle auf jedem Gerät denselben Ordner in iCloud Drive (z. B. „AniWorld“; der oberste iCloud-Drive-Ordner selbst geht nicht); danach werden Favoriten, Verlauf, Fortschritt, Sprachen, eigene Intro-Zeiten und alle Einstellungen automatisch abgeglichen. Pro Gerät bleiben nur die Anmeldung, der Download-Ordner und die geladenen Folgen samt „Automatisch nachladen“ einer einzelnen Serie.")
         }
     }
 }
@@ -229,27 +353,12 @@ private struct PlaybackSection: View {
                     Text("\(settings.autoplayCountdown) s").foregroundStyle(Theme.textSecondary)
                 }
             }
-            Toggle("Intro & Outro überspringen", isOn: $settings.enableSkipDetection)
+            Toggle("„Intro überspringen“ anzeigen", isOn: $settings.enableSkipDetection)
                 .tint(Theme.accent)
             if settings.enableSkipDetection {
                 Toggle("Intro automatisch überspringen", isOn: $settings.autoSkipIntro)
                     .tint(Theme.accent)
                     .padding(.leading, 12)
-                Toggle("Outro automatisch überspringen", isOn: $settings.autoSkipEnding)
-                    .tint(Theme.accent)
-                    .padding(.leading, 12)
-                if settings.autoplayNext {
-                    Toggle("Nach dem Outro direkt zur nächsten Folge", isOn: $settings.autoNextOnOutro)
-                        .tint(Theme.accent)
-                        .padding(.leading, 12)
-                }
-            }
-            Stepper(value: $settings.introSkipSeconds, in: 30...150, step: 5) {
-                HStack {
-                    Text("Manueller Intro-Sprung")
-                    Spacer()
-                    Text("\(settings.introSkipSeconds) s").foregroundStyle(Theme.textSecondary)
-                }
             }
             NavigationLink {
                 CustomSkipListView()
@@ -261,7 +370,7 @@ private struct PlaybackSection: View {
         } header: {
             Text("Wiedergabe")
         } footer: {
-            Text("Blendet bei Intro und Outro einen Sprung-Button ein. Die Zeiten legst du selbst fest – im Player für eine Folge oder die ganze Staffel („Eigene Intro-Zeiten“); sie bleiben auf deinem Gerät bzw. in deinem iCloud-Sync. Ohne eigene Zeiten wird der manuelle Sprung verwendet. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.")
+            Text("Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Intro-Zeiten legst du im Player unter „Optionen“ für eine Folge, die Staffel oder die Serie fest. Sie bleiben auf deinem Gerät bzw. in deinem iCloud-Sync. Ohne eigene Zeiten springt der Knopf \(IntroLength.standard) Sekunden weiter. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.")
         }
     }
 }
@@ -317,6 +426,82 @@ private struct CastSettingsSection: View {
 }
 
 // MARK: Notifications
+
+/// Erinnerung, bevor die Signatur der App endet und iOS sie nicht mehr öffnet.
+private struct SideloadReminderSection: View {
+    @Environment(SettingsStore.self) private var settings
+    @Environment(EpisodeWatcher.self) private var watcher
+    @Environment(SideloadReminderScheduler.self) private var reminder
+    @State private var confirmRenewed = false
+
+    var body: some View {
+        // Ohne Ablaufdatum (z. B. dauerhaft signiert) gibt es nichts zu erinnern.
+        if let end = reminder.expiresAt {
+            Section {
+                HStack {
+                    Text("App läuft ab")
+                    Spacer()
+                    Text(reminder.isDateOutdated ? "Unbekannt" : SideloadReminderScheduler.format(end))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .multilineTextAlignment(.trailing)
+                }
+                if let signedAt = reminder.signedAt {
+                    HStack {
+                        Text("Zuletzt installiert")
+                        Spacer()
+                        Text(SideloadReminderScheduler.format(signedAt))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
+                Toggle("Vorher erinnern", isOn: Binding<Bool>(
+                    get: { settings.sideloadReminder },
+                    set: { newValue in
+                        settings.sideloadReminder = newValue
+                        Task {
+                            if newValue { _ = await watcher.requestAuthorization() }
+                            await reminder.reschedule()
+                        }
+                    }
+                ))
+                .tint(Theme.accent)
+                if settings.sideloadReminder {
+                    Picker("Erinnerung", selection: Binding<Int>(
+                        get: { settings.sideloadReminderDays },
+                        set: { days in
+                            settings.sideloadReminderDays = days
+                            Task { await reminder.reschedule() }
+                        }
+                    )) {
+                        ForEach(1...7, id: \.self) { days in
+                            Text(days == 1 ? "1 Tag vorher" : "\(days) Tage vorher").tag(days)
+                        }
+                    }
+                    if watcher.authorizationStatus == .denied {
+                        Text("Mitteilungen sind für AniWorld in den iOS-Einstellungen ausgeschaltet.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.red)
+                    }
+                }
+                Button("Gerade in AltStore/SideStore erneuert") { confirmRenewed = true }
+                    .confirmationDialog("App gerade erneuert?", isPresented: $confirmRenewed, titleVisibility: .visible) {
+                        Button("Ja, gerade erneuert") { reminder.markRenewed() }
+                        Button("Abbrechen", role: .cancel) {}
+                    } message: {
+                        Text("Die Laufzeit zählt dann ab jetzt neu.")
+                    }
+            } header: {
+                Text("Sideload-Erinnerung")
+            } footer: {
+                Text(reminder.isDateOutdated
+                     ? "Die App wurde ohne Neuinstallation erneuert, deshalb kennt sie das neue Ablaufdatum nicht. Tippe nach dem nächsten Erneuern auf den Knopf, damit die Erinnerung stimmt."
+                     : "Per Sideload installierte Apps öffnet iOS nur eine begrenzte Zeit (mit kostenloser Apple-ID 7 Tage). Installierst du die App neu, erkennt sie das beim nächsten Öffnen und verschiebt die Erinnerung selbst. Beim Erneuern in AltStore oder SideStore bleibt das alte Datum stehen; tippe dann auf den Knopf.")
+            }
+        }
+    }
+}
 
 private struct NotificationsSection: View {
     @Environment(SettingsStore.self) private var settings
@@ -491,7 +676,7 @@ private struct DownloadsSettingsSection: View {
             }
 
             if !downloads.records.isEmpty {
-                Button("Alle Downloads löschen", role: .destructive) {
+                Button("Downloads löschen", role: .destructive) {
                     confirmDeleteAll = true
                 }
             }
@@ -500,8 +685,12 @@ private struct DownloadsSettingsSection: View {
         } footer: {
             Text("Kodiert heruntergeladene MP4-Dateien nach dem Download auf dem Gerät neu, um Speicher zu sparen. „Hoch“ nutzt HEVC in Originalauflösung, die kleineren Stufen verkleinern auf 720p bzw. 480p. Wie viel das spart, hängt vom Video ab; wird die Datei nicht kleiner, bleibt das Original. HLS-Downloads werden nicht komprimiert.")
         }
-        .confirmationDialog("Alle Downloads löschen?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
-            Button("Alle Downloads löschen", role: .destructive) {
+        .confirmationDialog("Downloads löschen?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+            let watched = downloads.finished(watchedOnly: true).count
+            if watched > 0 {
+                Button("Nur gesehene löschen (\(watched))", role: .destructive) { downloads.deleteWatched() }
+            }
+            Button("Alle löschen (\(downloads.records.count))", role: .destructive) {
                 downloads.deleteAll()
             }
             Button("Abbrechen", role: .cancel) {}

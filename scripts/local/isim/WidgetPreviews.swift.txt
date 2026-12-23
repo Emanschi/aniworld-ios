@@ -1,0 +1,26 @@
+import SwiftUI
+import WidgetKit
+
+private var demo: SnapshotEntry {
+    var s = WidgetSnapshot()
+    s.streak.current = 12; s.streak.longest = 34; s.streak.todayDone = false
+    s.streak.lastSevenDays = (0..<7).map { .init(date: Date().addingTimeInterval(Double($0 - 6) * 86_400), done: $0 != 6) }
+    var p = WidgetSnapshot.Period()
+    p.totalSeconds = 40_000; p.completedEpisodes = 28; p.seriesCount = 5; p.topSeriesTitle = "Black Clover"
+    p.weekdaySeconds = [3000, 5000, 0, 8000, 9000, 12000, 3000]
+    s.week = p; s.month = p
+    s.continueWatching = (0..<4).map { i in
+        .init(slug: "s\(i)", title: ["Black Clover", "Overgeared", "That Time I Got Reincarnated", "Naruto"][i],
+              episodeLabel: "S1 · F\(i + 5)", progress: 0.4, remainingSeconds: 700, updatedAt: Date(),
+              coverFileName: nil, isNextEpisode: i % 2 == 1)
+    }
+    return SnapshotEntry(date: Date(), snapshot: s)
+}
+
+#Preview("streakS", as: .systemSmall) { StreakWidget() } timeline: { demo }
+#Preview("streakM", as: .systemMedium) { StreakWidget() } timeline: { demo }
+#Preview("contM", as: .systemMedium) { ContinueWatchingWidget() } timeline: { demo }
+#Preview("contL", as: .systemLarge) { ContinueWatchingWidget() } timeline: { demo }
+#Preview("statS", as: .systemSmall) { StatsWidget() } timeline: { demo }
+#Preview("statM", as: .systemMedium) { StatsWidget() } timeline: { demo }
+#Preview("statL", as: .systemLarge) { StatsWidget() } timeline: { demo }

@@ -87,13 +87,31 @@ enum DownloadState: Equatable {
 }
 
 /// Contents of `index.json`.
-struct DownloadIndex: Codable {
+struct DownloadIndex: Codable, LossReporting {
     var records: [DownloadRecord] = []
     var jobs: [DownloadJob] = []
+
+    var entryCounts: [String: Int] { ["records": records.count, "jobs": jobs.count] }
+}
+
+extension DownloadIndex {
+    /// Skips single unreadable entries instead of dropping the whole list.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(records: c.lossyArray(DownloadRecord.self, forKey: .records),
+                  jobs: c.lossyArray(DownloadJob.self, forKey: .jobs))
+    }
 }
 
 enum DownloadFormat {
     static func bytes(_ value: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+    }
+
+    /// What deleting these downloads does, for the confirmation.
+    static func deletion(of records: [DownloadRecord]) -> String {
+        guard !records.isEmpty else { return "Laufende Downloads werden abgebrochen." }
+        let size = bytes(records.reduce(Int64(0)) { $0 + $1.sizeBytes })
+        return "\(records.count == 1 ? "1 Download" : "\(records.count) Downloads"), \(size) werden frei. Dein Fortschritt bleibt erhalten."
     }
 }

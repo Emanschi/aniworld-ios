@@ -251,6 +251,8 @@ final class DownloadManager {
     @ObservationIgnored private let library: LibraryStore?
     @ObservationIgnored private let stats: WatchStatsStore?
     @ObservationIgnored private let network: NetworkStatus?
+    /// "Automatisch nachladen".
+    @ObservationIgnored let refill: DownloadRefill
     @ObservationIgnored private let sessionDelegate = DownloadSessionDelegate()
     @ObservationIgnored private var hlsSession: AVAssetDownloadURLSession?
     @ObservationIgnored private var fileSession: URLSession?
@@ -261,6 +263,7 @@ final class DownloadManager {
     /// Jobs whose old session tasks are still being cancelled; they must not be restarted yet.
     @ObservationIgnored private var cancelling: Set<String> = []
     @ObservationIgnored private var restored = false
+    @ObservationIgnored private var indexUnavailable = false
     @ObservationIgnored private var policyObserver: NSObjectProtocol?
 
     /// Observable copy of the Wi-Fi state (the watcher itself is not observable).
@@ -269,6 +272,14 @@ final class DownloadManager {
     /// Running jobs whose transfer was suspended because Wi-Fi is required but missing. They keep their
     /// progress and are resumed when Wi-Fi returns (or the setting is switched off).
     private(set) var suspendedForWiFi: Set<String> = []
+
+    /// Short message for the user (not enough space, folder not reachable …), shown as an alert.
+    var notice: String?
+    /// Episode the player has open. Its file is never deleted while it is in use.
+    @ObservationIgnored private(set) var playingEpisodeID: String?
+    @ObservationIgnored private var deleteAfterPlayback: Set<String> = []
+    /// Below this no new download is started.
+    private static let minimumFreeBytes: Int64 = 500_000_000
 
     // MARK: Download folder state
 
@@ -300,7 +311,9 @@ final class DownloadManager {
         self.library = library
         self.stats = stats
         self.network = network
+        refill = DownloadRefill(service: service, settings: settings, library: library)
         loadIndex()
+        refill.manager = self
         sessionDelegate.manager = self
         showFolderPrompt = !DownloadFolderBookmark.isStored
             && !UserDefaults.standard.bool(forKey: Self.folderPromptDismissedKey)
@@ -332,6 +345,13 @@ final class DownloadManager {
                 self?.networkChanged()
             }
         }
+
+        library?.onRemoteWatched = { [weak self] ids in
+            self?.removeWatched(only: Set(ids))
+            for slug in Set(ids.compactMap { WatchedDownloads.slug(ofEpisode: $0) }) { self?.refill.refill(slug) }
+        }
+        library?.onWatched = { [weak self] slug in self?.refill.refill(slug) }
+        removeWatched()
 
         Task { await self.restoreTasks() }
         // Pick up downloads that are already in the folder (e.g. after a reinstall).
@@ -398,7 +418,7 @@ final class DownloadManager {
 
     /// `onlyOnWiFi`: the jobs wait for Wi-Fi even if "Nur im WLAN herunterladen" is off ("Später im WLAN laden").
     func download(series: SeriesSummary, episodes: [EpisodeRef], language: StreamLanguage?,
-                  onlyOnWiFi: Bool = false) {
+                  onlyOnWiFi: Bool = false, automatic: Bool = false) {
         let base = Date()
         var index = 0
         for episode in episodes {
@@ -418,6 +438,7 @@ final class DownloadManager {
         saveIndex()
         pump()
         if index > 0 { saveOfflineCover(series) }
+        if !automatic { refill.userStarted(series, episodes: episodes) }
     }
 
     func retry(_ id: String) {
@@ -442,6 +463,7 @@ final class DownloadManager {
         wifiOnlyTasks.remove(id)
         suspendedForWiFi.remove(id)
         let slug = jobs[id]?.series.slug
+        if slug != nil { refill.removed(id) }
         jobs[id] = nil
         cancelSessionTasks(id: id)
         saveIndex()
@@ -449,17 +471,66 @@ final class DownloadManager {
         if let slug { removeOfflineCoverIfUnused(slug) }
     }
 
+    /// Told by the player which episode it has open (nil = none). Deletes what had to wait for it.
+    func setPlaying(_ id: String?) {
+        guard playingEpisodeID != id else { return }
+        let previous = playingEpisodeID
+        playingEpisodeID = id
+        for waiting in deleteAfterPlayback where waiting != id {
+            deleteAfterPlayback.remove(waiting)
+            delete(waiting)
+        }
+        if let slug = previous.flatMap({ WatchedDownloads.slug(ofEpisode: $0) }) { refill.refill(slug) }
+    }
+
+    /// Whether a watched episode of this series is deleted by itself.
+    func deletesWatched(seriesSlug: String) -> Bool {
+        settings.autoDeleteWatchedDownloads || refill.isActive(seriesSlug)
+    }
+
+    /// "Gesehene Folgen automatisch löschen" for episodes watched on another device. `only` limits it to
+    /// the episodes a sync just changed; without it everything is checked (app start, setting switched on).
+    func removeWatched(only ids: Set<String>? = nil, seriesSlug: String? = nil) {
+        guard let library else { return }
+        let progress = library.progressByEpisode
+        func applies(_ slug: String) -> Bool {
+            (seriesSlug == nil || slug == seriesSlug) && deletesWatched(seriesSlug: slug)
+        }
+        let waiting = jobs.values.filter { $0.status != .active && applies($0.series.slug) }
+            .map { WatchedDownloads.Item(id: $0.id, createdAt: $0.addedAt) }
+        // A folder that is not reachable right now is left alone; the next start tries again.
+        let stored = records.filter { ($0.inFolder != true || folderRoot != nil) && applies($0.series.slug) }
+            .map { WatchedDownloads.Item(id: $0.id, createdAt: $0.createdAt) }
+        func matches(_ id: String) -> Bool { ids?.contains(id) ?? true }
+        for id in WatchedDownloads.removable(waiting, progress: progress, playing: playingEpisodeID) where matches(id) {
+            cancel(id)
+        }
+        for id in WatchedDownloads.removable(stored, progress: progress, playing: playingEpisodeID) where matches(id) {
+            delete(id)
+        }
+    }
+
     /// Deletes a finished download from disk.
     func delete(_ id: String) {
         if jobs[id] != nil { cancel(id) }
         guard let record = records.first(where: { $0.id == id }) else { return }
+        if id == playingEpisodeID {
+            deleteAfterPlayback.insert(id)
+            notice = "Die Folge läuft gerade. Der Download wird gelöscht, sobald du sie beendest."
+            return
+        }
         if record.inFolder == true {
-            if let root = folderRoot { DownloadFolderIO.removeFiles(of: record, root: root) }
+            guard let root = folderRoot else {
+                notice = "Der Download-Ordner ist gerade nicht erreichbar, deshalb wurde nichts gelöscht. Wähle ihn in den Einstellungen erneut."
+                return
+            }
+            DownloadFolderIO.removeFiles(of: record, root: root)
             folderChangeCounter += 1
         } else {
             try? FileManager.default.removeItem(at: DownloadPaths.absoluteURL(record.relativePath))
         }
         records.removeAll { $0.id == id }
+        refill.removed(id)
         saveIndex()
         removeOfflineCoverIfUnused(record.series.slug)
     }
@@ -487,15 +558,33 @@ final class DownloadManager {
         if !hasDownloads(seriesSlug: slug) { OfflineCoverStore.shared.remove(slug: slug) }
     }
 
+    /// Deleting everything also ends the refilling, otherwise the series would come straight back.
     func deleteAll(seriesSlug: String) {
+        refill.deactivate(seriesSlug)
         let activeJobIDs = jobs.values.filter { $0.series.slug == seriesSlug }.map { $0.id }
         for id in activeJobIDs { cancel(id) }
         let ids = records.filter { $0.series.slug == seriesSlug }.map { $0.id }
         for id in ids { delete(id) }
     }
 
+    /// Finished downloads of a series and season (nil = all), optionally only the watched ones.
+    func finished(seriesSlug: String? = nil, season: Int? = nil, watchedOnly: Bool = false) -> [DownloadRecord] {
+        let found = records.filter {
+            (seriesSlug == nil || $0.series.slug == seriesSlug) && (season == nil || $0.episode.season == season)
+        }
+        guard watchedOnly else { return found }
+        let watched = Set(WatchedDownloads.watched(found.map(\.id), progress: library?.progressByEpisode ?? [:]))
+        return found.filter { watched.contains($0.id) }
+    }
+
+    /// "Gesehene löschen" by hand. Waiting and running downloads stay: they were started on purpose.
+    func deleteWatched(seriesSlug: String? = nil, season: Int? = nil) {
+        for record in finished(seriesSlug: seriesSlug, season: season, watchedOnly: true) { delete(record.id) }
+    }
+
     /// Deletes all downloads of a specific season.
     func deleteSeason(seriesSlug: String, season: Int) {
+        if season > 0 { refill.deactivate(seriesSlug) }
         let activeJobIDs = jobs.values.filter { $0.series.slug == seriesSlug && $0.episode.season == season }.map { $0.id }
         for id in activeJobIDs { cancel(id) }
         let ids = records.filter { $0.series.slug == seriesSlug && $0.episode.season == season }.map { $0.id }
@@ -504,6 +593,7 @@ final class DownloadManager {
 
     /// Deletes all downloaded episodes across all series.
     func deleteAll() {
+        refill.deactivateAll()
         let activeJobIDs = Array(jobs.keys)
         for id in activeJobIDs { cancel(id) }
         for record in records { delete(record.id) }
@@ -605,11 +695,31 @@ final class DownloadManager {
             $0.status == .queued && !cancelling.contains($0.id) && !isHeldForWiFi($0)
         }
             .sorted { $0.addedAt < $1.addedAt }
+        if running < Self.maxConcurrent, !queued.isEmpty, let free = Self.freeBytes(), free < Self.minimumFreeBytes {
+            for job in queued {
+                var failed = job
+                failed.status = .failed
+                failed.errorMessage = "Zu wenig Speicherplatz"
+                jobs[job.id] = failed
+            }
+            saveIndex()
+            notice = "Auf dem Gerät sind nur noch \(DownloadFormat.bytes(free)) frei. Schaffe Platz und starte die Downloads dann erneut."
+            return
+        }
         for job in queued {
             if running >= Self.maxConcurrent { break }
             start(job.id)
             running += 1
         }
+    }
+
+    /// Free space for downloads, nil if unknown.
+    private static func freeBytes() -> Int64? {
+        let keys: Set<URLResourceKey> = [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
+        guard let values = try? DownloadPaths.directory.resourceValues(forKeys: keys) else { return nil }
+        // Includes what iOS can clear on demand; 0 means iOS could not tell.
+        if let important = values.volumeAvailableCapacityForImportantUsage, important > 0 { return important }
+        return values.volumeAvailableCapacity.map { Int64($0) }
     }
 
     private func start(_ id: String) {
@@ -1175,21 +1285,30 @@ final class DownloadManager {
     private func loadIndex() {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let data = try? Data(contentsOf: DownloadPaths.indexURL),
-              let index = try? decoder.decode(DownloadIndex.self, from: data) else { return }
+        let loaded = SafeFile.load(DownloadIndex.self, from: DownloadPaths.indexURL, decoder: decoder)
+        if case .unavailable = loaded { indexUnavailable = true } else { indexUnavailable = false }
+        guard case .ok(let index) = loaded else { return }
+        let newer = records
+        let newerJobs = jobs
         // Drop container entries whose files were purged. Folder entries are verified by the folder scan.
         records = index.records.filter {
             $0.inFolder == true
                 || FileManager.default.fileExists(atPath: DownloadPaths.absoluteURL($0.relativePath).path)
         }
-        var loaded: [String: DownloadJob] = [:]
+        var active: [String: DownloadJob] = [:]
         for job in index.jobs where !records.contains(where: { $0.id == job.id }) {
-            loaded[job.id] = job
+            active[job.id] = job
         }
-        jobs = loaded
+        jobs = active.merging(newerJobs) { _, new in new }
+        // Only relevant when the index was read late: what was added since then stays.
+        records.removeAll { r in newer.contains { $0.id == r.id } }
+        records.append(contentsOf: newer)
     }
 
     private func saveIndex() {
+        // The index could not be opened at the start (device locked): never replace it unread.
+        if indexUnavailable { loadIndex() }
+        guard !indexUnavailable else { return }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         let index = DownloadIndex(records: records, jobs: Array(jobs.values))

@@ -40,7 +40,7 @@ struct SyncStateSummary: Equatable, Sendable {
         self.init(favorites: state.favorites.count,
                   history: state.history.count,
                   episodesWithProgress: state.progress.values.filter { $0.watched || $0.position > 0 }.count,
-                  customSkips: state.customSkips.count,
+                  customSkips: state.customSkips.count + state.introLengths.count,
                   statsSessions: stats.sessions.count,
                   lastChanged: lastChanged ?? state.latestChange,
                   deviceName: deviceName)
@@ -55,6 +55,8 @@ extension LibraryState {
         dates.append(contentsOf: history.map { $0.updatedAt })
         dates.append(contentsOf: progress.values.map { $0.updatedAt })
         dates.append(contentsOf: customSkips.map { $0.updatedAt })
+        dates.append(contentsOf: introLengths.map { $0.updatedAt })
+        dates.append(contentsOf: introLengthTombstones.values)
         dates.append(contentsOf: languages.values.map { $0.updatedAt })
         dates.append(contentsOf: favoriteTombstones.values)
         dates.append(contentsOf: historyTombstones.values)
@@ -73,6 +75,7 @@ struct SyncLosses: Equatable, Sendable {
     var progressRemoved = 0
     /// Progress records that would go back (watched → unwatched, or clearly earlier position).
     var progressBackwards = 0
+    /// Own intro/outro times and intro lengths.
     var customSkips = 0
     var statsSessions = 0
 
@@ -189,6 +192,8 @@ enum SyncPlanner {
 
         let mergedSkips = Set(merged.customSkips.map { $0.key })
         out.customSkips = local.customSkips.filter { !mergedSkips.contains($0.key) }.count
+        let mergedLengths = Set(merged.introLengths.map { $0.key })
+        out.customSkips += local.introLengths.filter { !mergedLengths.contains($0.key) }.count
 
         let mergedSessions = Set(mergedStats.sessions.map { $0.id })
         out.statsSessions = localStats.sessions.filter { !mergedSessions.contains($0.id) }.count
@@ -213,6 +218,7 @@ enum SyncPlanner {
         let favTomb = newest(remote.map { $0.favoriteTombstones })
         let histTomb = newest(remote.map { $0.historyTombstones })
         let skipTomb = newest(remote.map { $0.customSkipTombstones })
+        let lengthTomb = newest(remote.map { $0.introLengthTombstones })
         let remoteResets = remote.compactMap { $0.resetAt }
         let remoteCleared = remote.compactMap { $0.historyClearedAt }
         let remoteStatsResets = remoteStats.compactMap { $0.resetAt }
@@ -250,6 +256,10 @@ enum SyncPlanner {
         for s in local.customSkips where !mergedSkips.contains(s.key) {
             handle(cause(skipTomb[s.key], itemStamp: s.updatedAt))
         }
+        let mergedLengths = Set(merged.introLengths.map { $0.key })
+        for l in local.introLengths where !mergedLengths.contains(l.key) {
+            handle(cause(lengthTomb[l.key], itemStamp: l.updatedAt))
+        }
         // Progress is only removed by a reset (there are no per-episode tombstones).
         if losses.progressRemoved > 0 { unexplainedReset = true }
 
@@ -271,7 +281,7 @@ enum SyncPlanner {
         if progressHits >= progressThreshold { add(.tooMany("Folgen mit Fortschritt", progressHits)) }
 
         func items(_ s: LibraryState) -> Int {
-            s.favorites.count + s.history.count + s.customSkips.count
+            s.favorites.count + s.history.count + s.customSkips.count + s.introLengths.count
                 + s.progress.values.filter { $0.watched || $0.position > 0 }.count
         }
         if items(local) >= wholesaleMinItems && items(merged) == 0 { add(.wholesale) }
@@ -297,6 +307,7 @@ enum SyncPlanner {
             dates.append(contentsOf: s.favoriteTombstones.values)
             dates.append(contentsOf: s.historyTombstones.values)
             dates.append(contentsOf: s.customSkipTombstones.values)
+            dates.append(contentsOf: s.introLengthTombstones.values)
             for d in dates where d > newest { newest = d }
         }
         return newest
@@ -349,6 +360,11 @@ enum SyncPlanner {
             var s = skip
             s.updatedAt = base
             return s
+        }
+        out.introLengths = local.introLengths.map { item in
+            var l = item
+            l.updatedAt = base
+            return l
         }
         return out
     }

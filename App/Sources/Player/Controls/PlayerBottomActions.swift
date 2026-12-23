@@ -4,6 +4,8 @@ import AVFoundation
 /// Netflix-style action row below the scrubber.
 struct PlayerBottomActions: View {
     let vm: PlayerViewModel
+    /// Narrow layout: icons without text.
+    var compact = false
     let onPanel: (PlayerPanel) -> Void
     let onLock: () -> Void
     let onActivity: () -> Void
@@ -11,7 +13,7 @@ struct PlayerBottomActions: View {
     private var isFilled: Bool { vm.videoGravity == .resizeAspectFill }
 
     var body: some View {
-        HStack(spacing: 22) {
+        HStack(spacing: compact ? 6 : 22) {
             action("speedometer", "Geschwindigkeit (\(PlayerFormat.rate(vm.playbackRate)))") {
                 onPanel(.speed)
             }
@@ -41,7 +43,16 @@ struct PlayerBottomActions: View {
         .foregroundStyle(.white)
     }
 
+    @ViewBuilder
     private func action(_ systemName: String, _ title: String, _ handler: @escaping () -> Void) -> some View {
+        if compact {
+            iconAction(systemName, title, handler)
+        } else {
+            textAction(systemName, title, handler)
+        }
+    }
+
+    private func textAction(_ systemName: String, _ title: String, _ handler: @escaping () -> Void) -> some View {
         Button {
             handler()
         } label: {

@@ -6,6 +6,8 @@ struct EpisodeSnapshotEntry: Codable, Equatable, Sendable {
     /// Staffelnummer (als String, 0 = Filme) -> Anzahl Folgen. `-1` = Staffel bekannt, Anzahl nicht erfasst.
     var counts: [String: Int]
     var checkedAt: Date
+    /// New episodes since the user last opened the series (episode ids), for the mark on the cover.
+    var unseen: [String]? = nil
 }
 
 final class EpisodeSnapshotStore {

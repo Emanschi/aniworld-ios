@@ -26,6 +26,7 @@ final class WatchStatsStore {
 
     @ObservationIgnored let deviceID: String
     @ObservationIgnored private let fileURL: URL?
+    @ObservationIgnored private var fileUnavailable = false
     @ObservationIgnored private var lastUsageNotify: Date?
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var lifecycleTokens: [NSObjectProtocol] = []
@@ -33,7 +34,7 @@ final class WatchStatsStore {
     /// Same key as `LibrarySyncService`, so both always agree on this device's id.
     private static let deviceIDKey = "sync.deviceID"
 
-    private struct Snapshot: Codable {
+    private struct Snapshot: Codable, LossReporting {
         var sessions: [WatchSession] = []
         var seriesMeta: [String: SeriesMeta] = [:]
         var resetAt: Date?
@@ -46,11 +47,15 @@ final class WatchStatsStore {
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            sessions = try c.decodeIfPresent([WatchSession].self, forKey: .sessions) ?? []
-            seriesMeta = try c.decodeIfPresent([String: SeriesMeta].self, forKey: .seriesMeta) ?? [:]
-            resetAt = try c.decodeIfPresent(Date.self, forKey: .resetAt)
-            dataUsage = try c.decodeIfPresent([DataUsageEntry].self, forKey: .dataUsage) ?? []
-            restoredAt = try c.decodeIfPresent(Date.self, forKey: .restoredAt)
+            sessions = c.lossyArray(WatchSession.self, forKey: .sessions)
+            seriesMeta = c.lossyDictionary(SeriesMeta.self, forKey: .seriesMeta)
+            resetAt = c.lossyValue(Date.self, forKey: .resetAt)
+            dataUsage = c.lossyArray(DataUsageEntry.self, forKey: .dataUsage)
+            restoredAt = c.lossyValue(Date.self, forKey: .restoredAt)
+        }
+
+        var entryCounts: [String: Int] {
+            ["sessions": sessions.count, "seriesMeta": seriesMeta.count, "dataUsage": dataUsage.count]
         }
     }
 
@@ -97,16 +102,21 @@ final class WatchStatsStore {
     }
 
     private func load() {
-        guard let fileURL, let data = try? Data(contentsOf: fileURL),
-              let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
-        let merged = StatsMerge.merge([StatsState(sessions: snap.sessions, seriesMeta: snap.seriesMeta,
+        guard let fileURL else { return }
+        // A damaged file is copied aside by `SafeFile`; an unavailable one is read again before saving.
+        let loaded = SafeFile.load(Snapshot.self, from: fileURL)
+        if case .unavailable = loaded { fileUnavailable = true } else { fileUnavailable = false }
+        guard case .ok(let snap) = loaded else { return }
+        let since = StatsState(sessions: sessions, seriesMeta: seriesMeta, resetAt: resetAt,
+                               dataUsage: dataUsage, restoredAt: restoredAt)
+        let merged = StatsMerge.merge([since, StatsState(sessions: snap.sessions, seriesMeta: snap.seriesMeta,
                                                   resetAt: snap.resetAt, dataUsage: snap.dataUsage,
                                                   restoredAt: snap.restoredAt)])
         sessions = merged.sessions
         seriesMeta = merged.seriesMeta
         resetAt = merged.resetAt
         dataUsage = merged.dataUsage
-        restoredAt = snap.restoredAt
+        restoredAt = restoredAt ?? snap.restoredAt
     }
 
     private func scheduleSave(notify: Bool) {
@@ -127,7 +137,8 @@ final class WatchStatsStore {
     func flush() {
         saveTask?.cancel()
         saveTask = nil
-        guard let fileURL else { return }
+        if fileUnavailable { load() }
+        guard let fileURL, !fileUnavailable else { return }
         var snap = Snapshot()
         snap.sessions = sessions
         snap.seriesMeta = seriesMeta

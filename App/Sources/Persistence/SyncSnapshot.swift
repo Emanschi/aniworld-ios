@@ -27,6 +27,34 @@ struct LibraryState: Codable, Equatable, Sendable {
     var customSkips: [CustomSkip] = []
     /// key → time the custom entry was removed.
     var customSkipTombstones: [String: Date] = [:]
+    /// Own intro lengths (key = `IntroLength.key`). Optional addition since 0.6.1.
+    var introLengths: [IntroLength] = []
+    var introLengthTombstones: [String: Date] = [:]
+}
+
+extension LibraryState {
+    enum CodingKeys: String, CodingKey {
+        case favorites, favoriteTombstones, history, historyTombstones, historyClearedAt, progress
+        case languages, resetAt, customSkips, customSkipTombstones, introLengths, introLengthTombstones
+    }
+
+    /// Tolerant towards backups of older versions (missing keys) and single unreadable entries.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        favorites = c.lossyArray(FavoriteEntry.self, forKey: .favorites)
+        favoriteTombstones = c.lossyDictionary(Date.self, forKey: .favoriteTombstones)
+        history = c.lossyArray(WatchEntry.self, forKey: .history)
+        historyTombstones = c.lossyDictionary(Date.self, forKey: .historyTombstones)
+        historyClearedAt = c.lossyValue(Date.self, forKey: .historyClearedAt)
+        progress = c.lossyDictionary(EpisodeProgress.self, forKey: .progress)
+        languages = c.lossyDictionary(LanguageChoice.self, forKey: .languages)
+        resetAt = c.lossyValue(Date.self, forKey: .resetAt)
+        customSkips = c.lossyArray(CustomSkip.self, forKey: .customSkips)
+        customSkipTombstones = c.lossyDictionary(Date.self, forKey: .customSkipTombstones)
+        introLengths = c.lossyArray(IntroLength.self, forKey: .introLengths)
+        introLengthTombstones = c.lossyDictionary(Date.self, forKey: .introLengthTombstones)
+    }
 }
 
 /// What one device writes to `.aniworld-sync/devices/<deviceID>.json`.
@@ -49,6 +77,9 @@ struct SyncSnapshot: Codable, Sendable {
     var resetAt: Date?
     var customSkips: [CustomSkip]
     var customSkipTombstones: [String: Date]
+    /// Optional addition: own intro lengths per episode or series.
+    var introLengths: [IntroLength]
+    var introLengthTombstones: [String: Date]
     /// Watch sessions recorded on *this* device only (each device writes its own; merge = union).
     var statsSessions: [WatchSession]
     var statsSeriesMeta: [String: SeriesMeta]
@@ -57,9 +88,12 @@ struct SyncSnapshot: Codable, Sendable {
     var statsRestoredAt: Date?
     /// Optional addition: download data volume per day recorded on this device.
     var statsDataUsage: [DataUsageEntry]
+    /// Optional addition since 0.6.1: app settings by key (see `SettingsMerge`). Not part of `LibraryState`,
+    /// so "alles zurücksetzen" and backups leave them alone.
+    var settings: [String: SettingEntry]
 
     init(deviceID: String, deviceName: String, writtenAt: Date = Date(), state: LibraryState,
-         stats: StatsState = StatsState()) {
+         stats: StatsState = StatsState(), settings: [String: SettingEntry] = [:]) {
         schemaVersion = Self.currentSchemaVersion
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -74,11 +108,14 @@ struct SyncSnapshot: Codable, Sendable {
         resetAt = state.resetAt
         customSkips = state.customSkips
         customSkipTombstones = state.customSkipTombstones
+        introLengths = state.introLengths
+        introLengthTombstones = state.introLengthTombstones
         statsSessions = stats.sessions
         statsSeriesMeta = stats.seriesMeta
         statsResetAt = stats.resetAt
         statsRestoredAt = stats.restoredAt
         statsDataUsage = stats.dataUsage
+        self.settings = settings
     }
 
     var statsState: StatsState {
@@ -91,14 +128,16 @@ struct SyncSnapshot: Codable, Sendable {
                      history: history, historyTombstones: historyTombstones,
                      historyClearedAt: historyClearedAt, progress: progress,
                      languages: languages, resetAt: resetAt,
-                     customSkips: customSkips, customSkipTombstones: customSkipTombstones)
+                     customSkips: customSkips, customSkipTombstones: customSkipTombstones,
+                     introLengths: introLengths, introLengthTombstones: introLengthTombstones)
     }
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion, deviceID, deviceName, writtenAt, favorites, favoriteTombstones
         case history, historyTombstones, historyClearedAt, progress, languages, resetAt
-        case customSkips, customSkipTombstones
+        case customSkips, customSkipTombstones, introLengths, introLengthTombstones
         case statsSessions, statsSeriesMeta, statsResetAt, statsRestoredAt, statsDataUsage
+        case settings
     }
 
     init(from decoder: Decoder) throws {
@@ -117,10 +156,13 @@ struct SyncSnapshot: Codable, Sendable {
         resetAt = try c.decodeIfPresent(Date.self, forKey: .resetAt)
         customSkips = try c.decodeIfPresent([CustomSkip].self, forKey: .customSkips) ?? []
         customSkipTombstones = try c.decodeIfPresent([String: Date].self, forKey: .customSkipTombstones) ?? [:]
+        introLengths = c.lossyArray(IntroLength.self, forKey: .introLengths)
+        introLengthTombstones = c.lossyDictionary(Date.self, forKey: .introLengthTombstones)
         statsSessions = try c.decodeIfPresent([WatchSession].self, forKey: .statsSessions) ?? []
         statsSeriesMeta = try c.decodeIfPresent([String: SeriesMeta].self, forKey: .statsSeriesMeta) ?? [:]
         statsResetAt = try c.decodeIfPresent(Date.self, forKey: .statsResetAt)
         statsRestoredAt = try c.decodeIfPresent(Date.self, forKey: .statsRestoredAt)
         statsDataUsage = try c.decodeIfPresent([DataUsageEntry].self, forKey: .statsDataUsage) ?? []
+        settings = c.lossyDictionary(SettingEntry.self, forKey: .settings)
     }
 }

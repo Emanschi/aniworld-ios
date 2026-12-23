@@ -161,14 +161,19 @@ final class CastStreamProxy: @unchecked Sendable {
 
     // MARK: Public URLs
 
-    /// LAN URL the receiver can fetch for `source` (remote http(s) URL with headers, or a local file URL).
-    /// Returns nil if there is no Wi-Fi IPv4 address or the listener is not ready.
-    func publicURL(for source: URL, headers: [String: String]) -> URL? {
+    /// "http://<ip>:<port>" of the running server, nil without Wi-Fi or while it is stopped.
+    var origin: String? {
         lock.lock()
         let currentPort = port
         lock.unlock()
         guard let currentPort, let ip = Self.wifiIPv4Address() else { return nil }
-        let origin = "http://\(ip):\(currentPort)"
+        return "http://\(ip):\(currentPort)"
+    }
+
+    /// LAN URL the receiver can fetch for `source` (remote http(s) URL with headers, or a local file URL).
+    /// Returns nil if there is no Wi-Fi IPv4 address or the listener is not ready.
+    func publicURL(for source: URL, headers: [String: String]) -> URL? {
+        guard let origin else { return nil }
 
         if source.isFileURL {
             guard let local = Self.localRootAndRelativePath(for: source) else { return nil }

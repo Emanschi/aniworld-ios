@@ -36,6 +36,14 @@ final class AniworldAuthStore {
         isSignedIn = true
     }
 
+    /// The login can end while the app stays in memory; the status must not say "Angemeldet" then.
+    func checkExpiry() {
+        guard isSignedIn, let expiry = Self.readKeychain()?.expiresAt,
+              Date(timeIntervalSince1970: expiry) <= Date() else { return }
+        Self.deleteKeychain()
+        isSignedIn = false
+    }
+
     /// Inspects cookies from `WKWebsiteDataStore`, syncs relevant `aniworld.to`/`cloudflare`
     /// cookies into `HTTPCookieStorage.shared`, and persists `remember_token` if present.
     @discardableResult
