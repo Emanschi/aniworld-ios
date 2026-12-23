@@ -30,6 +30,11 @@ Only edit files you own. `App/Sources/App/AniworldApp.swift` belongs to the inte
 
 ## Local build and test (Linux)
 
+**Other systems:** On a Mac use Xcode 26.3 and `./scripts/build-ipa.sh` instead of xtool (isim is Linux only, use the
+simulator). On Windows run everything below inside WSL2 (Ubuntu, Docker Desktop with WSL integration, x86-64 CPU) and
+clone the repo inside WSL, not under `C:\`, otherwise line endings break the scripts. Nobody has tried Windows yet;
+please correct this section if something is different.
+
 Do this for every change to `App/`, `Widgets/` or `Shared/`, before the PR. Needs Docker; downloads and builds
 go to `$ANIWORLD_LOCAL` (default `~/.cache/aniworld-local`), nothing into the repo.
 
@@ -51,8 +56,12 @@ go to `$ANIWORLD_LOCAL` (default `~/.cache/aniworld-local`), nothing into the re
      the app for isim.
 3. **Compile with Apple's SDK (xtool):** isim accepts code that Apple's compiler rejects (e.g. "unable to
    type-check this expression in reasonable time"), so run this at least once before the PR.
-   - Once: the user downloads the Xcode `.xip` with their Apple ID and accepts the licence (agents never do
-     that), then `scripts/local/xtool.sh setup <file.xip>`.
+   - Use the Xcode version of the GitHub build, currently **26.3** with Swift 6.2.4 (`XCODE` and `SWIFT` in the
+     script). Newer compilers accept long SwiftUI expressions that 26.3 gives up on. If GitHub moves on, change both
+     values and run the setup again.
+   - Once: the user downloads `Xcode_26.3_Apple_silicon.xip` with their Apple ID from
+     <https://developer.apple.com/download/all/> and accepts the licence (agents never do that), then
+     `scripts/local/xtool.sh setup <file.xip>`. The `.xip` can be deleted afterwards.
    - `scripts/local/xtool.sh build` takes about 3 minutes. The IPA is for compile checks and quick tests: the App
      Group is not in its signature, so widgets may stay empty. Releases are only built on GitHub.
 

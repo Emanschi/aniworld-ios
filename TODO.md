@@ -160,6 +160,7 @@
 
 - [x] **27. App lokal unter Linux bauen (xtool) statt nur auf dem GitHub-Server**
   - Erledigt (2026-12-22): `scripts/local/xtool.sh` baut die ganze App samt Widgets mit Xcode 27.1 und xtool 2.0.0-beta.5 in rund 3 Minuten. Anleitung in `CONTRIBUTING-AGENTS.md`. Er hat gleich einen Fehler gefunden, an dem sonst erst der Release-Build gescheitert wäre.
+  - Nachtrag (2026-12-23): Der erste Release-Build von 0.6.1 scheiterte trotzdem, weil lokal Xcode 27.1 lief und auf GitHub 26.3. xtool nutzt jetzt 26.3 und stellt den Fehler nach; `RootView` ist in Abschnitte aufgeteilt.
   - Ohne unsere beiden Wrapper-Skripte klappt es mit der Beta nicht (leere Dateiliste bei `libtool`, Absturz von `strip` beim Widget, xtool-Issue 497). Bei einer neuen xtool-Version prüfen, ob sie noch nötig sind.
   - Offen: Die App Group fehlt in der Signatur der lokalen IPA, Widgets bleiben damit evtl. leer; und die IPA lief noch auf keinem Gerät. Releases baut deshalb weiter GitHub.
 
