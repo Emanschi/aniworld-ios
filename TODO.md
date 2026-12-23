@@ -197,6 +197,13 @@
   - Startseite ohne Reihen gilt als Fehler, mit neuem Versuch beim nächsten Öffnen der App.
   - Auf dem Gerät noch prüfen: Widgets füllen sich nach dem Öffnen der App.
 
+- [x] **35. Streak nur für wirklich geschaute Folgen**
+  - Eine Folge zählt ab 90 % Position, wenn mindestens 70 % (ohne übersprungenes Intro) wirklich gelaufen sind (`EpisodeWatchProgress.swift`). Jede Stelle zählt einmal, frühere Sitzungen der letzten 30 Tage zählen mit. Gilt auch für „beendete Folgen“ in der Statistik. Die Android-App sollte dieselbe Regel nehmen.
+
+- [ ] **36. Offizielles 0.6.1: Startseite leer, Suche mit Fehler 404 (Test-IPA geht)**
+  - Netzwerk- und Lesecode sind in 0.6.0 und 0.6.1 gleich. Einziger gefundener Unterschied zur Test-IPA: SwiftSoup 2.15.1 statt 2.14.3; jetzt fest auf 2.15.1. Den 404 der Suche erklärt das nicht.
+  - Nächster Schritt: Log des iPhones per USB mitlesen, während das offizielle 0.6.1 läuft.
+
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
   - Dagegen spricht: Die Beschreibungen auf aniworld.to sind deutsch, die Seite richtet sich an deutsche Nutzer. Erst angehen, wenn jemand danach fragt.
@@ -208,4 +215,4 @@
 
 ## Version 0.6.2
 
-> In Arbeit: Punkt 34, dazu der Neuigkeiten-Text für AltStore/SideStore.
+> In Arbeit: Punkte 34–36, dazu der Neuigkeiten-Text für AltStore/SideStore.

@@ -8,7 +8,8 @@ let package = Package(
         .library(name: "AniworldKit", targets: ["AniworldKit"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.7.0"),
+        // Exact: otherwise the local test build takes a newer version than the release on GitHub.
+        .package(url: "https://github.com/scinfu/SwiftSoup.git", exact: "2.15.1"),
     ],
     targets: [
         .target(

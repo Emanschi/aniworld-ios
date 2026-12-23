@@ -15,8 +15,6 @@ final class HomeViewModel {
         if !hasLoaded { phase = .loading }
         do {
             let result = try await service.homeSections()
-            // The start page always has rows. None means aniworld.to sent something else (maintenance, block page).
-            if result.isEmpty { throw AniworldError.parsing("home without sections") }
             sections = result
             phase = .loaded
             hasLoaded = true
@@ -274,6 +272,7 @@ struct HomeView: View {
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                ErrorDetail(info: info)
                 Button {
                     Task { await vm.load(service: service, force: true) }
                 } label: {

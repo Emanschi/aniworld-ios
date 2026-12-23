@@ -733,7 +733,7 @@ final class PlayerViewModel {
         let currentPos = s.isFinite ? s : position
         if fromCast {
             recorder?.tick(position: currentPos, duration: duration,
-                           isPlaying: !cast.isPaused && !cast.isBuffering, rate: 1)
+                           isPlaying: !cast.isPaused && !cast.isBuffering, rate: 1, remote: true)
             announceNextUpIfNeeded(position: currentPos)
         } else {
             recorder?.tick(position: currentPos, duration: duration,

@@ -60,8 +60,11 @@ struct ErrorInfo {
     let icon: String
     let title: String
     let message: String
+    /// What exactly came back, for bug reports ("Fehler 404 · /api/search").
+    let detail: String?
 
     init(_ error: Error) {
+        detail = Self.detail(error)
         if let aniworld = error as? AniworldError {
             switch aniworld {
             case .cloudflareChallenge:
@@ -112,6 +115,31 @@ struct ErrorInfo {
     }
 }
 
+extension ErrorInfo {
+    /// Host and path only; the query can contain what the user searched for.
+    private static func detail(_ error: Error) -> String? {
+        switch error {
+        case AniworldError.http(let status, let url): return "Fehler \(status) · \(url.host ?? "")\(url.path)"
+        case AniworldError.parsing(let text): return text
+        case let error as URLError: return "Netzwerkfehler \(error.code.rawValue)"
+        default: return nil
+        }
+    }
+}
+
+struct ErrorDetail: View {
+    let info: ErrorInfo
+
+    var body: some View {
+        if let detail = info.detail {
+            Text(detail)
+                .font(.caption2.monospaced())
+                .foregroundStyle(Theme.textTertiary)
+                .textSelection(.enabled)
+        }
+    }
+}
+
 struct ErrorStateView: View {
     let error: Error
     var retry: (() -> Void)?
@@ -131,6 +159,7 @@ struct ErrorStateView: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
+            ErrorDetail(info: info)
             if let retry {
                 Button(action: retry) {
                     Label("Erneut versuchen", systemImage: "arrow.clockwise")
