@@ -92,7 +92,14 @@ public final class AniworldClient: AniworldService, @unchecked Sendable {
     }
 
     public func homeSections() async throws -> [HomeSection] {
-        HomeParser.parse(try await http.getText(baseURL), baseURL: baseURL)
+        let html = try await http.getText(baseURL)
+        let sections = HomeParser.parse(html, baseURL: baseURL)
+        // The start page always has rows. None means the site sent something else (maintenance, block page).
+        guard !sections.isEmpty else {
+            let title = Support.match("<title>([^<]*)</title>", in: html, options: .caseInsensitive)?.last ?? "ohne Titel"
+            throw AniworldError.parsing("/ · „\(Support.cleanHTMLText(title).prefix(60))“ · \(html.count) Zeichen")
+        }
+        return sections
     }
 
     public func genres() async throws -> [GenreRef] {

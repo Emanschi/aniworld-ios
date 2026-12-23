@@ -8,6 +8,8 @@ import AniworldKit
 /// - A session opens on the first tick of actual playback and ends on episode switch, player close,
 ///   app background, a hoster/language reload, or after a pause of more than 10 minutes.
 /// - Sessions under 30 seconds are dropped by the store.
+/// - An episode only counts as completed when most of it was really played (`EpisodeWatchProgress`);
+///   jumping to the end is not enough.
 @MainActor
 final class WatchSessionRecorder {
     /// Everything that describes the episode being played.
@@ -34,7 +36,6 @@ final class WatchSessionRecorder {
 
     static let maxPauseSeconds: TimeInterval = 10 * 60
     private static let maxTickGap: TimeInterval = 2.0
-    private static let completedFraction = 0.9
     /// The running session is saved this often (watch time), so a crash or kill loses at most this much.
     private static let checkpointSeconds: Double = 60
 
@@ -43,9 +44,8 @@ final class WatchSessionRecorder {
     private var open: Open?
     private var lastTickAt: Date?
     private var duration: Double = 0
-    /// Highest watched fraction of the current episode (survives session splits).
-    private var maxFraction: Double = 0
-    private var endedNaturally = false
+    /// What was played of the current episode (survives session splits).
+    private var progress = EpisodeWatchProgress()
     /// The completion of the current episode was already stored (once per episode).
     private var completionStored = false
     /// Bytes loaded while no session was open yet (start-up buffering) or after one was closed; they
@@ -64,8 +64,9 @@ final class WatchSessionRecorder {
         let sameEpisode = self.context?.episode.id == context.episode.id
         finish()
         if !sameEpisode {
-            maxFraction = 0
-            endedNaturally = false
+            progress = EpisodeWatchProgress(earlierSeconds: EpisodeWatchProgress.earlierSeconds(
+                in: store.sessions, slug: context.series.slug, season: context.episode.season,
+                episode: context.episode.number))
             completionStored = false
         }
         self.context = context
@@ -79,8 +80,7 @@ final class WatchSessionRecorder {
         context = nil
         pendingWiFi = 0
         pendingCellular = 0
-        maxFraction = 0
-        endedNaturally = false
+        progress = EpisodeWatchProgress()
         completionStored = false
     }
 
@@ -91,14 +91,16 @@ final class WatchSessionRecorder {
         context = c
     }
 
-    /// Called on every periodic time-observer tick.
-    func tick(now: Date = Date(), position: Double, duration: Double, isPlaying: Bool, rate: Double) {
+    /// Called on every periodic time-observer tick. `remote`: the TV plays; its status arrives less often and
+    /// not at all while iOS suspends the app, so longer gaps are fine if the position moved with the clock.
+    func tick(now: Date = Date(), position: Double, duration: Double, isPlaying: Bool, rate: Double,
+              remote: Bool = false) {
         guard context != nil else { return }
-        if duration > 0 {
-            self.duration = duration
-            maxFraction = max(maxFraction, min(max(position / duration, 0), 1))
-        }
+        if duration > 0 { self.duration = duration }
         let delta: Double = lastTickAt.map { now.timeIntervalSince($0) } ?? 0
+        progress.tick(position: position, duration: duration,
+                      elapsed: remote || delta <= Self.maxTickGap ? delta : 0, rate: rate,
+                      isPlaying: isPlaying, tolerance: remote ? 3 : 1)
         lastTickAt = now
         guard isPlaying else { return }
 
@@ -140,7 +142,7 @@ final class WatchSessionRecorder {
     /// As soon as the episode counts as completed, the running session is stored right away (and
     /// continues in a new one), so the streak updates during the episode and not only when leaving it.
     private func storeCompletionIfNeeded() {
-        guard !completionStored, endedNaturally || maxFraction >= Self.completedFraction,
+        guard !completionStored, progress.isCompleted,
               let o = open, o.watchedSeconds >= 30 else { return }
         completionStored = true
         let wasDone = store.streak().todayDone
@@ -164,15 +166,16 @@ final class WatchSessionRecorder {
 
     /// Media seconds skipped by an intro / outro / recap skip.
     func noteSkipped(seconds: Double) {
-        guard seconds > 0, seconds < 3600, var o = open else { return }
+        guard seconds > 0, seconds < 3600 else { return }
+        progress.noteSkipped(seconds: seconds)
+        guard var o = open else { return }
         o.skippedSeconds += seconds
         open = o
     }
 
     /// The item played to its end.
     func markEnded() {
-        endedNaturally = true
-        maxFraction = 1
+        progress.markEnded()
         storeCompletionIfNeeded()
     }
 
@@ -203,7 +206,7 @@ final class WatchSessionRecorder {
             watchedSeconds: o.watchedSeconds,
             playbackRate: avgRate,
             episodeDuration: duration,
-            completed: endedNaturally || maxFraction >= Self.completedFraction,
+            completed: progress.isCompleted,
             skippedSeconds: o.skippedSeconds,
             wasOffline: c.offline,
             deviceID: store.deviceID,

@@ -8,7 +8,8 @@ let package = Package(
         .library(name: "AniworldKit", targets: ["AniworldKit"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.7.0"),
+        // Exact: otherwise the local test build takes a newer version than the release on GitHub.
+        .package(url: "https://github.com/scinfu/SwiftSoup.git", exact: "2.15.1"),
     ],
     targets: [
         .target(
@@ -25,6 +26,12 @@ let package = Package(
                       "SyncConflict.swift", "LibraryBackup.swift", "SafeStorage.swift", "LibraryFile.swift", "WatchedDownloads.swift",
                       "SideloadExpiry.swift", "SettingsMerge.swift"]
         ),
+        // Pure logic shared by app and widgets; same reason as above.
+        .target(
+            name: "AniworldSharedLogic",
+            path: "Shared/WidgetData",
+            sources: ["ProvisionedAppGroups.swift"]
+        ),
         .executableTarget(
             name: "aniworld-smoke",
             dependencies: ["AniworldKit"]
@@ -37,6 +44,10 @@ let package = Package(
         .testTarget(
             name: "AniworldSyncLogicTests",
             dependencies: ["AniworldSyncLogic", "AniworldKit"]
+        ),
+        .testTarget(
+            name: "AniworldSharedLogicTests",
+            dependencies: ["AniworldSharedLogic"]
         ),
     ]
 )
