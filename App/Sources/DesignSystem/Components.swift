@@ -68,14 +68,18 @@ struct ErrorInfo {
                 icon = "shield.lefthalf.filled"
                 title = "Cloudflare-Prüfung"
                 message = "aniworld.to verlangt gerade eine Sicherheitsprüfung. Versuche es in ein paar Minuten erneut oder wechsle das Netzwerk."
+            case .http(404, _):
+                icon = "exclamationmark.triangle"
+                title = "Nicht gefunden"
+                message = "aniworld.to findet diese Seite nicht (Fehler 404). Kommt das überall in der App, ist aniworld.to gestört oder in deinem Netz gesperrt. Versuche es später erneut oder wechsle das Netzwerk."
             case .http(let status, _):
                 icon = "exclamationmark.triangle"
                 title = "Serverfehler"
                 message = "aniworld.to hat mit Fehler \(status) geantwortet. Bitte versuche es später erneut."
             case .parsing:
-                icon = "doc.questionmark"
+                icon = "questionmark.circle"
                 title = "Unerwartete Antwort"
-                message = "Die Seite konnte nicht gelesen werden. Möglicherweise hat aniworld.to sein Layout geändert."
+                message = "Die Seite konnte nicht gelesen werden. Vielleicht ist aniworld.to gerade gestört, in deinem Netz gesperrt oder umgebaut. Versuche es später erneut oder wechsle das Netzwerk."
             case .noPlayableStream:
                 icon = "play.slash"
                 title = "Kein Stream verfügbar"

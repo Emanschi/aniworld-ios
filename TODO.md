@@ -192,6 +192,11 @@
   - Nicht im Sync, weil gerätebezogen: Anmeldung, Download-Ordner, Nachladen einzelner Serien.
   - Neuer Sideload: Die App erkennt das neue Ablaufdatum beim ersten Öffnen. Ohne Öffnen kommt die alte Erinnerung noch einmal.
 
+- [x] **34. Widgets nach dem Installieren mit iloader leer, Startseite ohne Hinweis bei gestörtem aniworld.to**
+  - Ursache Widgets: iloader benennt die App Group in `group.<Bundle-ID>.<Team>` um und schreibt den neuen Namen nicht in die Info.plist. Die App liest ihn jetzt aus `embedded.mobileprovision` (`ProvisionedAppGroups.swift`).
+  - Startseite ohne Reihen gilt als Fehler, mit neuem Versuch beim nächsten Öffnen der App.
+  - Auf dem Gerät noch prüfen: Widgets füllen sich nach dem Öffnen der App.
+
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
   - Dagegen spricht: Die Beschreibungen auf aniworld.to sind deutsch, die Seite richtet sich an deutsche Nutzer. Erst angehen, wenn jemand danach fragt.
@@ -200,3 +205,7 @@
 ## Version 0.6.1
 
 > Fertig: Punkte 10–29 und 31–33. Test-IPA am 2026-12-23 vom Nutzer auf dem iPhone getestet und freigegeben. Offen nach dem Release: Widgets aus der Release-IPA ansehen (die lokale Test-IPA kann sie nicht zuverlässig zeigen).
+
+## Version 0.6.2
+
+> In Arbeit: Punkt 34, dazu der Neuigkeiten-Text für AltStore/SideStore.

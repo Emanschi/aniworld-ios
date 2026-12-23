@@ -1,6 +1,16 @@
 import SwiftUI
 import WidgetKit
 
+// isim has no Data.range(of:) (the app target gets it from IsimShims).
+extension Data {
+    func range(of needle: Data) -> Range<Int>? {
+        let a = [UInt8](self), b = [UInt8](needle)
+        guard !b.isEmpty, a.count >= b.count else { return nil }
+        for i in 0...(a.count - b.count) where Array(a[i..<i+b.count]) == b { return (startIndex + i)..<(startIndex + i + b.count) }
+        return nil
+    }
+}
+
 private var demo: SnapshotEntry {
     var s = WidgetSnapshot()
     s.streak.current = 12; s.streak.longest = 34; s.streak.todayDone = false

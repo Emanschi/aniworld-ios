@@ -25,6 +25,12 @@ let package = Package(
                       "SyncConflict.swift", "LibraryBackup.swift", "SafeStorage.swift", "LibraryFile.swift", "WatchedDownloads.swift",
                       "SideloadExpiry.swift", "SettingsMerge.swift"]
         ),
+        // Pure logic shared by app and widgets; same reason as above.
+        .target(
+            name: "AniworldSharedLogic",
+            path: "Shared/WidgetData",
+            sources: ["ProvisionedAppGroups.swift"]
+        ),
         .executableTarget(
             name: "aniworld-smoke",
             dependencies: ["AniworldKit"]
@@ -37,6 +43,10 @@ let package = Package(
         .testTarget(
             name: "AniworldSyncLogicTests",
             dependencies: ["AniworldSyncLogic", "AniworldKit"]
+        ),
+        .testTarget(
+            name: "AniworldSharedLogicTests",
+            dependencies: ["AniworldSharedLogic"]
         ),
     ]
 )

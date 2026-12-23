@@ -15,6 +15,8 @@ final class HomeViewModel {
         if !hasLoaded { phase = .loading }
         do {
             let result = try await service.homeSections()
+            // The start page always has rows. None means aniworld.to sent something else (maintenance, block page).
+            if result.isEmpty { throw AniworldError.parsing("home without sections") }
             sections = result
             phase = .loaded
             hasLoaded = true
@@ -25,8 +27,12 @@ final class HomeViewModel {
         }
     }
 
-    /// Back after a long time in the background: the lists are old by then.
+    /// Back after a long time in the background: the lists are old by then. After an error, try again right away.
     func refreshIfStale(service: AniworldService) async {
+        if case .failed = phase {
+            await load(service: service, force: true)
+            return
+        }
         guard hasLoaded, Date().timeIntervalSince(loadedAt) > 30 * 60 else { return }
         await load(service: service, force: true)
     }
@@ -48,6 +54,7 @@ struct HomeView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 28) {
                     greeting
+                    errorBanner
                     recapBanner
                     continueSection
                     downloadsCard
@@ -254,6 +261,34 @@ struct HomeView: View {
         }
     }
 
+    /// Why the rows of aniworld.to are missing. Compact, so saved things and downloads stay in view.
+    @ViewBuilder
+    private var errorBanner: some View {
+        if case .failed(let error) = vm.phase {
+            let info = ErrorInfo(error)
+            VStack(alignment: .leading, spacing: 10) {
+                Label(info.title, systemImage: info.icon)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                Text(info.message)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    Task { await vm.load(service: service, force: true) }
+                } label: {
+                    Label("Erneut versuchen", systemImage: "arrow.clockwise")
+                        .font(.footnote.weight(.semibold))
+                }
+                .tint(Theme.accent)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface))
+            .padding(.horizontal, Theme.screenPadding)
+        }
+    }
+
     // MARK: Remote rows
 
     @ViewBuilder
@@ -262,10 +297,8 @@ struct HomeView: View {
         case .loading:
             PosterRowSkeleton()
             PosterRowSkeleton()
-        case .failed(let error):
-            ErrorStateView(error: error) {
-                Task { await vm.load(service: service, force: true) }
-            }
+        case .failed:
+            EmptyView()  // `errorBanner` at the top; down here it would be out of sight.
         case .loaded:
             ForEach(vm.sections) { section in
                 PosterRow(title: section.title, items: section.items)

@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.6.2",
+    "date": "2026-12-23",
+    "highlights": [
+      "Die Widgets zeigen jetzt auch nach dem Installieren mit iloader deine Daten und Cover."
+    ],
+    "notes": [
+      "Behoben: Die Widgets bleiben nach dem Installieren mit iloader nicht mehr leer. Öffne die App danach einmal, dann füllen sie sich.",
+      "Die Widget-Auswahl zeigt deine eigenen Serien mit Cover statt Beispielen, sobald du etwas geschaut hast.",
+      "Antwortet aniworld.to nicht richtig, sagt dir die Startseite das jetzt ganz oben, statt nur deine gespeicherten Sachen zu zeigen. Beim nächsten Öffnen lädt sie von selbst neu."
+    ]
+  },
+  {
     "version": "0.6.1",
     "date": "2026-12-23",
     "highlights": [

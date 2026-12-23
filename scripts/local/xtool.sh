@@ -64,7 +64,7 @@ case "${1:-}" in
     mv "$X/out/AniWorld-$conf.zip" "$X/out/AniWorld-$conf.ipa"
     rm -rf "$X/out/ipa"
     ls -la "$X/out/AniWorld-$conf.ipa"
-    echo "Test build only: the App Group is not in the signature, so the widgets may stay empty."
+    echo "Test build only: the App Group is not in the signature. iloader adds it (widgets work), other sideloaders may not."
     ;;
   *) sed -n 2,7p "$0"; exit 1 ;;
 esac
