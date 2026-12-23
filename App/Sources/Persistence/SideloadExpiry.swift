@@ -26,6 +26,14 @@ struct SideloadExpiry: Equatable, Sendable {
         lifetime = max(created.map { expires.timeIntervalSince($0) } ?? 0, 86_400)
     }
 
+    /// When the signature was made, i.e. (nearly) when the app was last sideloaded.
+    var signedAt: Date { expiresAt.addingTimeInterval(-lifetime) }
+
+    /// The app was installed again since `previousEnd` was noted: it carries another date now.
+    func isReinstalled(previousEnd: Date?) -> Bool {
+        previousEnd.map { abs($0.timeIntervalSince(expiresAt)) > 1 } ?? false
+    }
+
     /// AltStore and SideStore renew the signature without a new installation; the app then still carries the old
     /// date. `renewedAt` is when the user said they renewed it.
     func effectiveEnd(renewedAt: Date?) -> Date {

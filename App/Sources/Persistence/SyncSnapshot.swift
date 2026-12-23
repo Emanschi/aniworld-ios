@@ -88,9 +88,12 @@ struct SyncSnapshot: Codable, Sendable {
     var statsRestoredAt: Date?
     /// Optional addition: download data volume per day recorded on this device.
     var statsDataUsage: [DataUsageEntry]
+    /// Optional addition since 0.6.1: app settings by key (see `SettingsMerge`). Not part of `LibraryState`,
+    /// so "alles zurücksetzen" and backups leave them alone.
+    var settings: [String: SettingEntry]
 
     init(deviceID: String, deviceName: String, writtenAt: Date = Date(), state: LibraryState,
-         stats: StatsState = StatsState()) {
+         stats: StatsState = StatsState(), settings: [String: SettingEntry] = [:]) {
         schemaVersion = Self.currentSchemaVersion
         self.deviceID = deviceID
         self.deviceName = deviceName
@@ -112,6 +115,7 @@ struct SyncSnapshot: Codable, Sendable {
         statsResetAt = stats.resetAt
         statsRestoredAt = stats.restoredAt
         statsDataUsage = stats.dataUsage
+        self.settings = settings
     }
 
     var statsState: StatsState {
@@ -133,6 +137,7 @@ struct SyncSnapshot: Codable, Sendable {
         case history, historyTombstones, historyClearedAt, progress, languages, resetAt
         case customSkips, customSkipTombstones, introLengths, introLengthTombstones
         case statsSessions, statsSeriesMeta, statsResetAt, statsRestoredAt, statsDataUsage
+        case settings
     }
 
     init(from decoder: Decoder) throws {
@@ -158,5 +163,6 @@ struct SyncSnapshot: Codable, Sendable {
         statsResetAt = try c.decodeIfPresent(Date.self, forKey: .statsResetAt)
         statsRestoredAt = try c.decodeIfPresent(Date.self, forKey: .statsRestoredAt)
         statsDataUsage = try c.decodeIfPresent([DataUsageEntry].self, forKey: .statsDataUsage) ?? []
+        settings = c.lossyDictionary(SettingEntry.self, forKey: .settings)
     }
 }

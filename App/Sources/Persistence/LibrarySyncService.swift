@@ -30,6 +30,7 @@ final class LibrarySyncService {
 
     @ObservationIgnored private let library: LibraryStore
     @ObservationIgnored private let stats: WatchStatsStore
+    @ObservationIgnored private let settings: SettingsSync
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var started = false
     @ObservationIgnored private var tokens: [NSObjectProtocol] = []
@@ -39,6 +40,7 @@ final class LibrarySyncService {
     @ObservationIgnored private var retryCount = 0
     @ObservationIgnored private var queuedMode: Mode?
     @ObservationIgnored private var lastWrittenState: LibraryState?
+    @ObservationIgnored private var lastWrittenSettings: [String: SettingEntry]?
     @ObservationIgnored private var lastWriteAt: Date?
     @ObservationIgnored private var lastWrittenStatsRevision: Int?
     @ObservationIgnored private var lastRemoteSnapshots: [SyncSnapshot] = []
@@ -53,9 +55,10 @@ final class LibrarySyncService {
 
     let deviceID: String
 
-    init(library: LibraryStore, stats: WatchStatsStore) {
+    init(library: LibraryStore, stats: WatchStatsStore, settings: SettingsSync) {
         self.library = library
         self.stats = stats
+        self.settings = settings
         let defaults = UserDefaults.standard
         if let id = defaults.string(forKey: Self.deviceIDKey) {
             deviceID = id
@@ -80,6 +83,7 @@ final class LibrarySyncService {
 
         library.onChange = { [weak self] in self?.libraryDidChange() }
         stats.onChange = { [weak self] in self?.libraryDidChange() }
+        settings.onChange = { [weak self] in self?.libraryDidChange() }
 
         let center = NotificationCenter.default
         tokens.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification,
@@ -159,6 +163,7 @@ final class LibrarySyncService {
         let localStats = stats.exportState()
         let remoteStates: [LibraryState] = info.remoteSnapshots.map { $0.state }
         let remoteStats: [StatsState] = info.remoteSnapshots.map { $0.statsState }
+        let remoteSettings = info.remoteSnapshots.map { $0.settings }
         // Whatever happens next may remove local data: keep a copy first.
         let reason: String
         switch choice {
@@ -172,13 +177,16 @@ final class LibrarySyncService {
         case .merge:
             library.apply(merged: LibraryMerge.merge([local] + remoteStates, now: now))
             stats.apply(merged: StatsMerge.merge([localStats] + remoteStats, now: now))
+            settings.merge(remoteSettings, complete: false, now: now)
         case .adoptRemote:
             let adopted = SyncPlanner.adoptRemote(remote: info.remoteSnapshots, localStats: localStats, now: now)
             library.apply(merged: adopted.library)
             stats.apply(merged: adopted.stats)
+            settings.adopt(remoteSettings)
         case .keepLocal:
             library.apply(merged: SyncPlanner.assertLocal(local, over: remoteStates, now: now))
             stats.assertLocal(floor: remoteStats.compactMap { $0.resetAt }.max())
+            settings.assertLocal(over: remoteSettings, now: now)
         }
         library.flush()
         requestSync(.full, background: false, force: true)
@@ -299,6 +307,7 @@ final class LibrarySyncService {
                     conflict = nil
                     library.apply(merged: plan.merged)
                     stats.apply(merged: plan.mergedStats)
+                    settings.merge(read.snapshots.map { $0.settings }, complete: read.pendingDownloads == 0)
                 }
                 devices = read.snapshots
                     .map { SyncDevice(id: $0.deviceID, name: $0.deviceName, writtenAt: $0.writtenAt) }
@@ -310,15 +319,18 @@ final class LibrarySyncService {
             let state = library.exportState()
             let stale = lastWriteAt.map { Date().timeIntervalSince($0) > Self.heartbeatSeconds } ?? true
             let statsRevision = stats.localRevision
+            let ownSettings = settings.export()
             if conflict == nil,
-               force || stale || state != lastWrittenState || statsRevision != lastWrittenStatsRevision {
+               force || stale || state != lastWrittenState || statsRevision != lastWrittenStatsRevision
+                || ownSettings != lastWrittenSettings {
                 let snapshot = SyncSnapshot(deviceID: ownID, deviceName: deviceName, state: state,
-                                            stats: stats.exportOwnState())
+                                            stats: stats.exportOwnState(), settings: ownSettings)
                 try await Task.detached(priority: .utility) {
                     try SyncFolderIO.write(snapshot, picked: picked)
                 }.value
                 lastWrittenState = state
                 lastWrittenStatsRevision = statsRevision
+                lastWrittenSettings = ownSettings
                 lastWriteAt = Date()
             }
             lastError = nil

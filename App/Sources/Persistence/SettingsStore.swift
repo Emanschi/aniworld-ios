@@ -142,76 +142,86 @@ final class SettingsStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        // Assigning inside init does not trigger didSet.
+        load()
+    }
+
+    /// Reads all stored values. Also called after sync wrote values of another device; only real changes are
+    /// assigned, so views and `didSet` don't react to the rest.
+    func load() {
+        func assign<T: Equatable>(_ path: ReferenceWritableKeyPath<SettingsStore, T>, _ value: T?) {
+            if let value, self[keyPath: path] != value { self[keyPath: path] = value }
+        }
+        func bool(_ key: String) -> Bool? {
+            defaults.object(forKey: key) == nil ? nil : defaults.bool(forKey: key)
+        }
+        func int(_ key: String, _ range: ClosedRange<Int>) -> Int? {
+            defaults.object(forKey: key) == nil
+                ? nil : min(max(defaults.integer(forKey: key), range.lowerBound), range.upperBound)
+        }
+        func choice<T: RawRepresentable>(_ key: String) -> T? where T.RawValue == String {
+            defaults.string(forKey: key).flatMap { T(rawValue: $0) }
+        }
+
         if let raw = defaults.array(forKey: Keys.languagePriority) as? [String] {
-            languagePriority = Self.normalize(raw.compactMap { StreamLanguage(rawValue: $0) })
+            assign(\.languagePriority, Self.normalize(raw.compactMap { StreamLanguage(rawValue: $0) }))
         }
         if let hosters = defaults.array(forKey: Keys.hosterPriority) as? [String], !hosters.isEmpty {
-            hosterPriority = hosters
+            assign(\.hosterPriority, hosters)
         }
-        if defaults.object(forKey: Keys.autoplayNext) != nil {
-            autoplayNext = defaults.bool(forKey: Keys.autoplayNext)
-        }
-        if defaults.object(forKey: Keys.autoplayCountdown) != nil {
-            autoplayCountdown = max(defaults.integer(forKey: Keys.autoplayCountdown), 1)
-        }
-        if let appID = defaults.string(forKey: Keys.castReceiverAppID) {
-            castReceiverAppID = appID
-        }
-        if defaults.object(forKey: Keys.enableSkipDetection) != nil {
-            enableSkipDetection = defaults.bool(forKey: Keys.enableSkipDetection)
-        }
-        if defaults.object(forKey: Keys.autoSkipIntro) != nil {
-            autoSkipIntro = defaults.bool(forKey: Keys.autoSkipIntro)
-        }
-        if defaults.object(forKey: Keys.verifyStreams) != nil {
-            verifyStreams = defaults.bool(forKey: Keys.verifyStreams)
-        }
-        if defaults.object(forKey: Keys.notifyNewEpisodes) != nil {
-            notifyNewEpisodes = defaults.bool(forKey: Keys.notifyNewEpisodes)
-        }
-        if defaults.object(forKey: Keys.notifyAppUpdates) != nil {
-            notifyAppUpdates = defaults.bool(forKey: Keys.notifyAppUpdates)
-        }
-        if defaults.object(forKey: Keys.streakReminders) != nil {
-            streakReminders = defaults.bool(forKey: Keys.streakReminders)
-        }
-        if defaults.object(forKey: Keys.streakReminderMinutes) != nil {
-            streakReminderMinutes = min(max(defaults.integer(forKey: Keys.streakReminderMinutes), 0), 24 * 60 - 1)
-        }
-        sideloadReminder = defaults.bool(forKey: Keys.sideloadReminder)
-        if defaults.object(forKey: Keys.sideloadReminderDays) != nil {
-            sideloadReminderDays = min(max(defaults.integer(forKey: Keys.sideloadReminderDays), 1), 7)
-        }
-        if defaults.object(forKey: Keys.compressDownloads) != nil {
-            compressDownloads = defaults.bool(forKey: Keys.compressDownloads)
-        }
-        if let rawQuality = defaults.string(forKey: Keys.downloadQuality),
-           let quality = DownloadQuality(rawValue: rawQuality) {
-            downloadQuality = quality
-        }
-        if defaults.object(forKey: Keys.autoDeleteWatchedDownloads) != nil {
-            autoDeleteWatchedDownloads = defaults.bool(forKey: Keys.autoDeleteWatchedDownloads)
-        }
-        if let raw = defaults.string(forKey: Keys.refillMode), let value = RefillMode(rawValue: raw) {
-            refillMode = value
-        }
-        if defaults.object(forKey: Keys.refillCount) != nil {
-            refillCount = min(max(defaults.integer(forKey: Keys.refillCount), 1), 10)
-        }
-        if defaults.object(forKey: Keys.downloadOnlyOnWiFi) != nil {
-            downloadOnlyOnWiFi = defaults.bool(forKey: Keys.downloadOnlyOnWiFi)
-        }
-        if let raw = defaults.string(forKey: Keys.streamQualityWiFi), let value = StreamQuality(rawValue: raw) {
-            streamQualityWiFi = value
-        }
-        if let raw = defaults.string(forKey: Keys.streamQualityCellular), let value = StreamQuality(rawValue: raw) {
-            streamQualityCellular = value
-        }
-        if defaults.object(forKey: Keys.warnOnCellularStreaming) != nil {
-            warnOnCellularStreaming = defaults.bool(forKey: Keys.warnOnCellularStreaming)
-        }
+        assign(\.autoplayNext, bool(Keys.autoplayNext))
+        assign(\.autoplayCountdown, int(Keys.autoplayCountdown, 1...60))
+        assign(\.castReceiverAppID, defaults.string(forKey: Keys.castReceiverAppID))
+        assign(\.enableSkipDetection, bool(Keys.enableSkipDetection))
+        assign(\.autoSkipIntro, bool(Keys.autoSkipIntro))
+        assign(\.verifyStreams, bool(Keys.verifyStreams))
+        assign(\.notifyNewEpisodes, bool(Keys.notifyNewEpisodes))
+        assign(\.notifyAppUpdates, bool(Keys.notifyAppUpdates))
+        assign(\.streakReminders, bool(Keys.streakReminders))
+        assign(\.streakReminderMinutes, int(Keys.streakReminderMinutes, 0...(24 * 60 - 1)))
+        assign(\.sideloadReminder, bool(Keys.sideloadReminder))
+        assign(\.sideloadReminderDays, int(Keys.sideloadReminderDays, 1...7))
+        assign(\.compressDownloads, bool(Keys.compressDownloads))
+        assign(\.downloadQuality, choice(Keys.downloadQuality))
+        assign(\.autoDeleteWatchedDownloads, bool(Keys.autoDeleteWatchedDownloads))
+        assign(\.refillMode, choice(Keys.refillMode))
+        assign(\.refillCount, int(Keys.refillCount, 1...10))
+        assign(\.downloadOnlyOnWiFi, bool(Keys.downloadOnlyOnWiFi))
+        assign(\.streamQualityWiFi, choice(Keys.streamQualityWiFi))
+        assign(\.streamQualityCellular, choice(Keys.streamQualityCellular))
+        assign(\.warnOnCellularStreaming, bool(Keys.warnOnCellularStreaming))
     }
+
+    /// Everything that is synced. New settings must be added here.
+    static let synced: [SyncedSetting] = [
+        .init(Keys.languagePriority, .list(StreamLanguage.allCases.map(\.rawValue))),
+        .init(Keys.hosterPriority, .list(nil)),
+        .init(Keys.autoplayNext, .bool),
+        .init(Keys.autoplayCountdown, .int(1...60)),
+        .init(Keys.castReceiverAppID, .text(nil)),
+        .init(Keys.enableSkipDetection, .bool),
+        .init(Keys.autoSkipIntro, .bool),
+        .init(Keys.verifyStreams, .bool),
+        .init(Keys.notifyNewEpisodes, .bool),
+        .init(Keys.notifyAppUpdates, .bool),
+        .init(Keys.streakReminders, .bool),
+        .init(Keys.streakReminderMinutes, .int(0...(24 * 60 - 1))),
+        .init(Keys.sideloadReminder, .bool),
+        .init(Keys.sideloadReminderDays, .int(1...7)),
+        .init(Keys.compressDownloads, .bool),
+        .init(Keys.downloadQuality, .text(DownloadQuality.allCases.map(\.rawValue))),
+        .init(Keys.autoDeleteWatchedDownloads, .bool),
+        .init(Keys.refillMode, .text(RefillMode.allCases.map(\.rawValue))),
+        .init(Keys.refillCount, .int(1...10)),
+        .init(Keys.downloadOnlyOnWiFi, .bool),
+        .init(Keys.streamQualityWiFi, .text(StreamQuality.allCases.map(\.rawValue))),
+        .init(Keys.streamQualityCellular, .text(StreamQuality.allCases.map(\.rawValue))),
+        .init(Keys.warnOnCellularStreaming, .bool),
+        // Choices the views remember themselves (`@AppStorage`).
+        .init("favoritesSort", .text(FavoritesSort.allCases.map(\.rawValue))),
+        .init("calendarOnlyMine", .bool),
+        .init("downloads.loadWatchedToo", .bool),
+        .init("downloads.deleteWatchedOnly", .bool),
+    ]
 
     /// Removes duplicates and appends missing languages so all three are always present.
     private static func normalize(_ list: [StreamLanguage]) -> [StreamLanguage] {

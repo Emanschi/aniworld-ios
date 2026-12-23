@@ -19,7 +19,8 @@
       "Behoben: Ist eine gespeicherte Datei beschädigt, gehen Favoriten, Verlauf, Statistik und Downloads nicht mehr verloren. Lesbare Einträge bleiben, die alte Datei wird aufgehoben, und die App bietet dir die letzte Sicherung an.",
       "Behoben: „Ganze Serie als gesehen markieren“ lässt Folgen aus, die noch gar nicht erschienen sind.",
       "Neu: Öffnest du im Player ein Menü, rückt der ganze Player daneben und bleibt normal bedienbar, statt abgedunkelt dahinter zu verschwinden. Im Intro-Editor gibt es zusätzlich Tasten für einzelne Sekunden.",
-      "Neu: Lege die Intro-Dauer pro Serie oder pro Folge fest (Player → Optionen → „Intro bearbeiten“). Der Sprung in den Einstellungen entfällt dafür. „Intro überspringen“ springt dann genau so weit.",
+      "Neu: Lege die Intro-Dauer pro Serie oder pro Folge fest (Player → Optionen → „Intro bearbeiten“). Der Sprung in den Einstellungen entfällt dafür. „Intro überspringen“ springt dann genau so weit. Zum Messen tippst du einmal am Anfang und einmal am Ende des Intros.",
+      "Neu: Deine App-Einstellungen werden jetzt auch über iCloud abgeglichen. Es gilt immer die letzte Änderung.",
       "Behoben: Beim Öffnen von Kontrollzentrum oder Mitteilungen verstellen sich Helligkeit und Lautstärke im Player nicht mehr.",
       "Behoben: Nach einem Anruf, Wecker oder Siri läuft die Folge weiter, wenn sie vorher lief.",
       "Während der Stream lädt, kannst du jetzt trotzdem pausieren. „Nächste Folge“ markiert die aktuelle nur noch als gesehen, wenn du fast am Ende bist.",
@@ -33,7 +34,7 @@
       "Behoben: Startest du eine Folge aus der Downloads-Liste, überspringt „Nächste Folge“ keine Folgen mehr, die nicht heruntergeladen sind. Ohne Internet geht es mit der nächsten heruntergeladenen Folge weiter.",
       "Downloads: Die App warnt bei zu wenig Speicherplatz, löscht keine Folge, die gerade läuft, und meldet, wenn der Download-Ordner beim Löschen nicht erreichbar ist.",
       "Widgets: Auf kleineren iPhones wird nichts mehr abgeschnitten, und im getönten Stil von iOS 18 bleiben Cover und Texte erkennbar. Neue Cover erscheinen auch im Widget.",
-      "Neu: Auf Wunsch erinnert dich die App, bevor sie abläuft und neu per Sideload installiert werden muss – einen Tag vorher oder bis zu 7 Tage (Einstellungen → Mitteilungen).",
+      "Neu: Auf Wunsch erinnert dich die App, bevor sie abläuft und neu per Sideload installiert werden muss – einen Tag vorher oder bis zu 7 Tage (Einstellungen → Mitteilungen). Nach einer Neuinstallation rückt die Erinnerung beim nächsten Öffnen von selbst nach.",
       "Behoben: Tippst du während des Schauens auf eine Mitteilung zu einer neuen Folge, öffnet sich die Serie nach dem Schließen des Players, statt verloren zu gehen.",
       "Startseite und Serienseite zeigen nach längerer Pause wieder den aktuellen Stand; die Serienseite lässt sich jetzt auch durch Herunterziehen aktualisieren."
     ]

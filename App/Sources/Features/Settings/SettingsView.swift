@@ -296,7 +296,7 @@ private struct SyncSection: View {
         } header: {
             Text("Synchronisierung")
         } footer: {
-            Text("Die Daten liegen in einem versteckten Unterordner „.aniworld-sync“ des gewählten Ordners. Wähle auf jedem Gerät denselben Ordner in iCloud Drive (z. B. „AniWorld“; der oberste iCloud-Drive-Ordner selbst geht nicht); danach werden Favoriten, Verlauf, Fortschritt, Sprachen und eigene Intro-Zeiten automatisch abgeglichen.")
+            Text("Die Daten liegen in einem versteckten Unterordner „.aniworld-sync“ des gewählten Ordners. Wähle auf jedem Gerät denselben Ordner in iCloud Drive (z. B. „AniWorld“; der oberste iCloud-Drive-Ordner selbst geht nicht); danach werden Favoriten, Verlauf, Fortschritt, Sprachen, eigene Intro-Zeiten und alle Einstellungen automatisch abgeglichen. Pro Gerät bleiben nur die Anmeldung, der Download-Ordner und die geladenen Folgen samt „Automatisch nachladen“ einer einzelnen Serie.")
         }
     }
 }
@@ -446,6 +446,16 @@ private struct SideloadReminderSection: View {
                         .foregroundStyle(Theme.textSecondary)
                         .multilineTextAlignment(.trailing)
                 }
+                if let signedAt = reminder.signedAt {
+                    HStack {
+                        Text("Zuletzt installiert")
+                        Spacer()
+                        Text(SideloadReminderScheduler.format(signedAt))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                }
                 Toggle("Vorher erinnern", isOn: Binding<Bool>(
                     get: { settings.sideloadReminder },
                     set: { newValue in
@@ -487,7 +497,7 @@ private struct SideloadReminderSection: View {
             } footer: {
                 Text(reminder.isDateOutdated
                      ? "Die App wurde ohne Neuinstallation erneuert, deshalb kennt sie das neue Ablaufdatum nicht. Tippe nach dem nächsten Erneuern auf den Knopf, damit die Erinnerung stimmt."
-                     : "Per Sideload installierte Apps öffnet iOS nur eine begrenzte Zeit (mit kostenloser Apple-ID 7 Tage). Installierst du die App neu, erkennt sie das Datum selbst. Beim Erneuern in AltStore oder SideStore bleibt das alte Datum stehen; tippe dann auf den Knopf.")
+                     : "Per Sideload installierte Apps öffnet iOS nur eine begrenzte Zeit (mit kostenloser Apple-ID 7 Tage). Installierst du die App neu, erkennt sie das beim nächsten Öffnen und verschiebt die Erinnerung selbst. Beim Erneuern in AltStore oder SideStore bleibt das alte Datum stehen; tippe dann auf den Knopf.")
             }
         }
     }

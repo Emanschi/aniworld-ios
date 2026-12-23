@@ -107,6 +107,12 @@ final class EpisodeWatcher {
         return granted
     }
 
+    /// Fragt nur, wenn iOS noch nie gefragt hat (z. B. weil die Einstellung von einem anderen Gerät kommt).
+    func requestAuthorizationIfUndecided() async {
+        await refreshAuthorizationStatus()
+        if authorizationStatus == .notDetermined { _ = await requestAuthorization() }
+    }
+
     // MARK: Triggers
 
     var isBackgroundWorkEnabled: Bool { settings.notifyNewEpisodes || settings.notifyAppUpdates }

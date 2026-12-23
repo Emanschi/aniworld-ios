@@ -92,6 +92,13 @@ struct IntroLength: Codable, Hashable, Identifiable, Sendable {
     /// Jump for series without an own length.
     static let standard = 85
 
+    /// Length between two video positions in whole seconds, nil if that can't be an intro.
+    static func measured(from start: Double, to end: Double) -> Int? {
+        let length = (end - start).rounded()
+        guard length >= Double(range.lowerBound), length <= Double(range.upperBound) else { return nil }
+        return Int(length)
+    }
+
     var id: String { key }
     var key: String { Self.key(seriesSlug: seriesSlug, season: season, episode: episode) }
 

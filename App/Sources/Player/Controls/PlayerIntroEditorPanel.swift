@@ -11,6 +11,9 @@ struct PlayerIntroEditorPanel: View {
     @State private var loaded = false
     @State private var lengthSeconds = 85
     @State private var lengthForSeries = true
+    /// Video position at the first tap of the measurement, nil while nothing is measured.
+    @State private var measureStart: Double?
+    @State private var measureNote: String?
 
     private var duration: Double { vm.duration }
 
@@ -102,6 +105,10 @@ struct PlayerIntroEditorPanel: View {
             }
         }
         .onAppear { loadInitialValues() }
+        .onChange(of: vm.episode.id) { _, _ in
+            measureStart = nil
+            measureNote = nil
+        }
     }
 
     /// For series whose intro starts at a different time in every episode: only the length is fixed.
@@ -123,6 +130,13 @@ struct PlayerIntroEditorPanel: View {
                 .font(.system(.footnote, design: .rounded))
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            measureButton
+            if let measureNote {
+                Text(measureNote)
+                    .font(.system(.footnote, design: .rounded))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 6) {
                 lengthStep("−10", -10)
                 lengthStep("−1", -1)
@@ -138,6 +152,7 @@ struct PlayerIntroEditorPanel: View {
             HStack(spacing: 10) {
                 Button("Dauer speichern") {
                     vm.saveIntroLength(lengthSeconds, wholeSeries: lengthForSeries)
+                    measureNote = nil
                     Haptics.success()
                 }
                 .tint(Theme.accent)
@@ -156,6 +171,51 @@ struct PlayerIntroEditorPanel: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Theme.surfaceHigh.opacity(0.6))
         )
+    }
+
+    /// Two taps while the video plays: start and end of the intro. Uses the video position, so pausing or
+    /// seeking in between is fine.
+    private var measureButton: some View {
+        HStack(spacing: 8) {
+            Button {
+                measure()
+            } label: {
+                Label(measureStart.map { "Intro-Ende (\(max(Int((vm.position - $0).rounded()), 0)) s)" } ?? "Intro-Start",
+                      systemImage: measureStart == nil ? "stopwatch" : "stop.fill")
+                    .font(.system(.subheadline, design: .rounded).weight(.bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+                    .background(Capsule().fill(measureStart == nil ? Theme.accent.opacity(0.8) : Color.red.opacity(0.8)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityHint("Misst die Intro-Dauer")
+            if measureStart != nil {
+                Button("Abbrechen") {
+                    measureStart = nil
+                    measureNote = nil
+                }
+                .font(.system(.footnote, design: .rounded).weight(.bold))
+                .tint(Theme.textSecondary)
+            }
+        }
+    }
+
+    private func measure() {
+        guard let start = measureStart else {
+            measureStart = vm.position
+            measureNote = "Messung läuft. Tippe noch einmal, sobald das Intro vorbei ist."
+            return
+        }
+        measureStart = nil
+        guard let seconds = IntroLength.measured(from: start, to: vm.position) else {
+            measureNote = "Das passt nicht: Ein Intro dauert \(IntroLength.range.lowerBound) bis \(IntroLength.range.upperBound) Sekunden. Miss noch einmal."
+            return
+        }
+        lengthSeconds = seconds
+        measureNote = "\(seconds) Sekunden gemessen. Passt es, tippe auf „Dauer speichern“."
+        Haptics.success()
     }
 
     private func lengthStep(_ label: String, _ delta: Int) -> some View {

@@ -30,7 +30,7 @@
 | 🌐 **Sprachen & Hoster** | GerDub, GerSub, EngSub; VOE und Vidmoly mit automatischem Fallback und Stream-Prüfung |
 | ⬇️ **Downloads** | Folgen oder ganze Staffeln offline speichern, nur im WLAN, gesehene Folgen automatisch löschen, optional platzsparend komprimiert |
 | ❤️ **Bibliothek** | Favoriten, Weiterschauen-Verlauf mit Fortschritt, Benachrichtigung bei neuen Folgen deiner Favoriten |
-| ☁️ **Sync (optional)** | Favoriten, Verlauf und Fortschritt über einen Ordner in deinem iCloud Drive zwischen iPhone und iPad abgleichen |
+| ☁️ **Sync (optional)** | Favoriten, Verlauf, Fortschritt und Einstellungen über einen Ordner in deinem iCloud Drive zwischen iPhone und iPad abgleichen |
 | 📊 **Statistiken** | Watchtime, täglicher Streak mit Flammen, Top-Serien und -Genres, Sprachen, Lieblingstage und Fun Facts pro Monat, dazu ein Monatsrückblick zum Durchwischen (über iCloud synchronisiert) |
 | 🔔 **Updates** | Hinweis auf neue Versionen und „Was ist neu“ nach jedem Update |
 

@@ -185,6 +185,12 @@
   - Tutorial mit Übungsserie, überspringbar; nach späteren Updates nur neue Schritte.
   - Auf dem Gerät noch prüfen: Nachladen im Hintergrund, Schalter im Serienmenü, deutsche Systemknöpfe.
 
+- [x] **33. Intro-Dauer messen, Einstellungen im Sync, Erinnerung rückt nach**
+  - Intro-Dauer: Start und Ende antippen, die Sekunden werden eingetragen.
+  - Sync: Optionales Feld `settings` in der Gerätedatei (`Schlüssel → {value, updatedAt}`, letzte Änderung gewinnt, `SettingsMerge.swift`). Neue Einstellungen in `SettingsStore.synced` eintragen. Die Android-App muss das Feld noch übernehmen.
+  - Nicht im Sync, weil gerätebezogen: Anmeldung, Download-Ordner, Nachladen einzelner Serien.
+  - Neuer Sideload: Die App erkennt das neue Ablaufdatum beim ersten Öffnen. Ohne Öffnen kommt die alte Erinnerung noch einmal.
+
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
   - Dagegen spricht: Die Beschreibungen auf aniworld.to sind deutsch, die Seite richtet sich an deutsche Nutzer. Erst angehen, wenn jemand danach fragt.
@@ -192,7 +198,7 @@
 
 ## Plan für die nächste Version (0.6.1)
 
-> Überwiegend Fehlerbehebungen aus der Durchsicht vom 2026-12-22. Der Code ist fertig (Punkte 10–29, 31 und 32), es fehlen:
+> Überwiegend Fehlerbehebungen aus der Durchsicht vom 2026-12-22. Der Code ist fertig (Punkte 10–29 und 31–33), es fehlen:
 
 1. **Test auf dem Gerät** mit einer Test-IPA: Chromecast (11, 13, 24), Sperrbildschirm (11, 14), Kontrollzentrum im Player (17), Anruf/Wecker (23), Download ↔ Stream (12), Widgets im getönten Stil (15), Mitteilung (29).
 2. **PR nach `dev`**, danach Release 0.6.1 nach Freigabe.

@@ -23,7 +23,7 @@ let package = Package(
             path: "App/Sources/Persistence",
             sources: ["LibraryModels.swift", "SyncSnapshot.swift", "LibraryMerge.swift",
                       "SyncConflict.swift", "LibraryBackup.swift", "SafeStorage.swift", "LibraryFile.swift", "WatchedDownloads.swift",
-                      "SideloadExpiry.swift"]
+                      "SideloadExpiry.swift", "SettingsMerge.swift"]
         ),
         .executableTarget(
             name: "aniworld-smoke",

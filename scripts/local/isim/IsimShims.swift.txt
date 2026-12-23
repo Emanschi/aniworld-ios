@@ -48,3 +48,8 @@ extension View {
                            message: { if let p = presenting { message(p) } })
     }
 }
+
+// isim doesn't report changed defaults; synced settings are then noticed at the next sync.
+extension UserDefaults {
+    static let didChangeNotification = Notification.Name("NSUserDefaultsDidChangeNotification")
+}

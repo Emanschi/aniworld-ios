@@ -13,6 +13,7 @@ final class SideloadReminderScheduler {
 
     private static let identifier = "sideload.reminder"
     private static let renewedKey = "sideload.renewedAt"
+    private static let signatureKey = "sideload.signatureEnd"
 
     init(settings: SettingsStore, defaults: UserDefaults = .standard) {
         self.settings = settings
@@ -21,7 +22,18 @@ final class SideloadReminderScheduler {
             .flatMap { try? Data(contentsOf: $0) }
             .flatMap { SideloadExpiry(provisioningProfile: $0) }
         renewedAt = defaults.object(forKey: Self.renewedKey) as? Date
+        if let signature {
+            // Neu installiert: Ab jetzt zählt nur noch das neue Datum, nicht mehr das von Hand gemeldete Erneuern.
+            if signature.isReinstalled(previousEnd: defaults.object(forKey: Self.signatureKey) as? Date) {
+                renewedAt = nil
+                defaults.removeObject(forKey: Self.renewedKey)
+            }
+            defaults.set(signature.expiresAt, forKey: Self.signatureKey)
+        }
     }
+
+    /// Wann die App zuletzt per Sideload installiert wurde.
+    var signedAt: Date? { signature?.signedAt }
 
     /// Ablauf der Signatur; nil, wenn die App keinen kennt (z. B. dauerhaft signiert).
     var expiresAt: Date? { signature?.effectiveEnd(renewedAt: renewedAt) }

@@ -14,6 +14,9 @@ struct AniworldApp: App {
         // Muss vor dem Ende des App-Starts passieren (BGTaskScheduler.register).
         env.watcher.configure()
         env.widgets.start()
+        env.settingsSync.start()
+        // Nach einem neuen Sideload gilt sofort das neue Ablaufdatum, auch bei einem Start im Hintergrund.
+        Task { await env.sideloadReminder.reschedule() }
     }
 
     var body: some Scene {
@@ -67,6 +70,7 @@ struct AppEnvironment {
     let widgets: WidgetSnapshotWriter
     let streakReminders: StreakReminderScheduler
     let sideloadReminder: SideloadReminderScheduler
+    let settingsSync: SettingsSync
     let network: NetworkStatus
     let auth: AniworldAuthStore
 
@@ -86,16 +90,31 @@ struct AppEnvironment {
         playback.downloadedEpisodes = { [weak downloads] slug in
             downloads?.records.filter { $0.series.slug == slug }.map(\.episode) ?? []
         }
+        let watcher = EpisodeWatcher(service: service, library: library, settings: settings)
+        let streakReminders = StreakReminderScheduler(stats: stats, settings: settings)
+        let sideloadReminder = SideloadReminderScheduler(settings: settings)
+        let settingsSync = SettingsSync(settings: settings)
+        settingsSync.onApplied = { [weak watcher] in
+            Task {
+                // Eine Mitteilung wurde auf einem anderen Gerät eingeschaltet: Hier braucht sie auch die Erlaubnis.
+                if settings.notifyNewEpisodes || settings.streakReminders || settings.sideloadReminder {
+                    await watcher?.requestAuthorizationIfUndecided()
+                }
+                streakReminders.scheduleSoon()
+                await sideloadReminder.reschedule()
+            }
+        }
         return AppEnvironment(
             service: service, library: library, settings: settings,
             playback: playback,
-            sync: LibrarySyncService(library: library, stats: stats),
+            sync: LibrarySyncService(library: library, stats: stats, settings: settingsSync),
             downloads: downloads,
-            watcher: EpisodeWatcher(service: service, library: library, settings: settings),
+            watcher: watcher,
             stats: stats,
             widgets: WidgetSnapshotWriter(stats: stats, library: library),
-            streakReminders: StreakReminderScheduler(stats: stats, settings: settings),
-            sideloadReminder: SideloadReminderScheduler(settings: settings),
+            streakReminders: streakReminders,
+            sideloadReminder: sideloadReminder,
+            settingsSync: settingsSync,
             network: network,
             auth: auth
         )
