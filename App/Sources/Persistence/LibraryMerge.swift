@@ -9,7 +9,7 @@ import Foundation
 /// - history: per slug the newest `updatedAt` wins unless a tombstone / `historyClearedAt` is newer;
 /// - progress: per episode id newer `updatedAt` wins (equal time: watched wins, then larger position);
 /// - languages: per slug newest wins;
-/// - custom skip times: per key the newest `updatedAt` wins unless a tombstone is newer;
+/// - custom skip times and intro lengths: per key the newest `updatedAt` wins unless a tombstone is newer;
 /// - `resetAt`: the newest reset wins and everything stamped at or before it is dropped.
 ///
 /// Scenarios:
@@ -106,6 +106,21 @@ enum LibraryMerge {
             .filter { $0.updatedAt > (skipTombs[$0.key] ?? .distantPast) }
             .sorted { $0.key < $1.key }
         out.customSkipTombstones = skipTombs.filter { $0.value > tombstoneCutoff }
+
+        // Own intro lengths: same rules.
+        let lengthTombs = maxDates(states.map { $0.introLengthTombstones })
+        var bestLength: [String: IntroLength] = [:]
+        for state in states {
+            for item in state.introLengths where item.updatedAt > reset {
+                if let current = bestLength[item.key],
+                   (current.updatedAt, current.seconds) >= (item.updatedAt, item.seconds) { continue }
+                bestLength[item.key] = item
+            }
+        }
+        out.introLengths = bestLength.values
+            .filter { $0.updatedAt > (lengthTombs[$0.key] ?? .distantPast) }
+            .sorted { $0.key < $1.key }
+        out.introLengthTombstones = lengthTombs.filter { $0.value > tombstoneCutoff }
         return out
     }
 

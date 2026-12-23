@@ -112,13 +112,15 @@ struct ContinueWatchingWidgetView: View {
                                     .padding(.bottom, 6)
                             }
                         }
-                        .frame(height: 82)
+                        .frame(maxHeight: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                         Text(item.title)
                             .font(.system(size: 12, weight: .bold, design: .rounded))
                             .foregroundStyle(Color.white)
                             .lineLimit(1)
+                        // Immer Platz für zwei Zeilen, damit alle Cover gleich hoch sind.
+                        Group {
                         if item.isNextEpisode {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(episodeText(item))
@@ -136,8 +138,10 @@ struct ContinueWatchingWidgetView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
+                        }
+                        .frame(height: 26, alignment: .top)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 }
             }
         }
@@ -147,12 +151,21 @@ struct ContinueWatchingWidgetView: View {
 
     // MARK: Large
 
+    /// One series less where four don't fit (small iPhones, enlarged display).
     private var large: some View {
+        ViewThatFits(in: .vertical) {
+            largeList(4)
+            largeList(3)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func largeList(_ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Weiterschauen")
                 .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.white)
-            ForEach(Array(items.prefix(4))) { item in
+            ForEach(Array(items.prefix(count))) { item in
                 Link(destination: WidgetShared.seriesURL(slug: item.slug)) {
                     HStack(spacing: 10) {
                         WidgetCoverView(title: item.title, fileName: item.coverFileName)

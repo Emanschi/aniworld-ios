@@ -8,6 +8,7 @@ final class HomeViewModel {
     var sections: [HomeSection] = []
     var phase: LoadPhase = .loading
     private var hasLoaded = false
+    private var loadedAt = Date.distantPast
 
     func load(service: AniworldService, force: Bool = false) async {
         if hasLoaded && !force { return }
@@ -17,10 +18,17 @@ final class HomeViewModel {
             sections = result
             phase = .loaded
             hasLoaded = true
+            loadedAt = Date()
         } catch {
             if Task.isCancelled { return }
             if sections.isEmpty { phase = .failed(error) }
         }
+    }
+
+    /// Back after a long time in the background: the lists are old by then.
+    func refreshIfStale(service: AniworldService) async {
+        guard hasLoaded, Date().timeIntervalSince(loadedAt) > 30 * 60 else { return }
+        await load(service: service, force: true)
     }
 }
 
@@ -29,6 +37,8 @@ struct HomeView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(PlaybackCoordinator.self) private var playback
     @Environment(WatchStatsStore.self) private var stats
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(\.scenePhase) private var scenePhase
     @State private var vm = HomeViewModel()
     @State private var recapCandidate: StatsPeriod?
     @State private var recapPeriod: StatsPeriod?
@@ -40,6 +50,7 @@ struct HomeView: View {
                     greeting
                     recapBanner
                     continueSection
+                    downloadsCard
                     favoritesSection
                     remoteSections
                 }
@@ -53,6 +64,9 @@ struct HomeView: View {
             }
         }
         .task { await vm.load(service: service) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await vm.refreshIfStale(service: service) } }
+        }
         .onAppear { recapCandidate = RecapPrompt.candidate(store: stats) }
         .fullScreenCover(item: $recapPeriod) { (period: StatsPeriod) in
             RecapStoryView(period: period, stats: stats.stats(for: period)) { recapPeriod = nil }
@@ -128,10 +142,23 @@ struct HomeView: View {
                             Button {
                                 playback.resume(entry)
                             } label: {
-                                ContinueCard(entry: entry)
+                                ContinueCard(entry: entry, caughtUp: playback.caughtUp(entry))
                             }
                             .buttonStyle(PressableStyle())
                             .contextMenu { continueMenu(entry) }
+                            .overlay(alignment: .topLeading) {
+                                NavigationLink(value: entry.series) {
+                                    Image(systemName: "info")
+                                        .font(.system(size: 13, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 30, height: 30)
+                                        .background(Circle().fill(.ultraThinMaterial))
+                                        .padding(10)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(PressableStyle())
+                                .accessibilityLabel("Zur Serie \(entry.series.title)")
+                            }
                         }
                     }
                     .padding(.horizontal, Theme.screenPadding)
@@ -173,6 +200,51 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface)
         )
         .padding(.horizontal, Theme.screenPadding)
+    }
+
+    /// Way to the downloads, only when there are any.
+    @ViewBuilder
+    private var downloadsCard: some View {
+        if !downloads.records.isEmpty || !downloads.jobs.isEmpty {
+            NavigationLink(destination: DownloadsView()) {
+                HStack(spacing: 14) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 26))
+                        .foregroundStyle(Theme.accentGradient)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Downloads")
+                            .font(.system(.headline, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(downloadsText)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+            .padding(.horizontal, Theme.screenPadding)
+        }
+    }
+
+    private var downloadsText: String {
+        let done = downloads.records.count
+        var parts: [String] = []
+        if done > 0 {
+            parts.append(done == 1 ? "1 Folge" : "\(done) Folgen")
+            parts.append(DownloadFormat.bytes(downloads.totalBytes))
+        }
+        let waiting = downloads.jobs.values.filter { $0.status != .failed }.count
+        if waiting > 0 { parts.append("\(waiting) in Arbeit") }
+        let failed = downloads.jobs.count - waiting
+        if failed > 0 { parts.append("\(failed) fehlgeschlagen") }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder

@@ -4,7 +4,7 @@
 
 # AniWorld für iOS
 
-**Anime von aniworld.to als native iPhone- und iPad-App, mit eigenem Player, Downloads und ohne Account.**
+**Anime von aniworld.to als native iPhone- und iPad-App, mit eigenem Player, Downloads und Chromecast. Kein Account nötig.**
 
 [![Release](https://img.shields.io/github/v/release/Emanschi/aniworld-ios?label=Version&color=8B5CF6)](https://github.com/Emanschi/aniworld-ios/releases/latest)
 [![Build](https://img.shields.io/github/actions/workflow/status/Emanschi/aniworld-ios/build.yml?branch=main&label=Build)](https://github.com/Emanschi/aniworld-ios/actions/workflows/build.yml)
@@ -25,16 +25,18 @@
 | | |
 |---|---|
 | 🔎 **Entdecken** | Suche mit Genre-Filter, alle Animes von A–Z, Startseite mit neuen und beliebten Serien, Kalender für neue Folgen, Altersfreigabe (FSK) |
-| 🎬 **Eigener Player** | Scrubber, Geschwindigkeit, Doppeltipp zum Spulen, Wischen für Helligkeit und Lautstärke, Bild-in-Bild, AirPlay, Hintergrundwiedergabe |
-| ⏭️ **Intro & Outro überspringen** | Eigene Intro- und Outro-Zeiten pro Folge oder Staffel festlegen, auf Wunsch automatisch überspringen; mit Autoplay direkt zur nächsten Folge |
+| 🎬 **Eigener Player** | Scrubber, Geschwindigkeit, Doppeltipp zum Spulen, Wischen für Helligkeit und Lautstärke, Bild-in-Bild, Hintergrundwiedergabe |
+| 📺 **Auf dem Fernseher** | Chromecast und Google TV (auch heruntergeladene Folgen) mit Steuerung am Sperrbildschirm, dazu AirPlay |
+| ⏭️ **Intro überspringen** | Intro-Zeiten pro Folge oder Staffel festlegen oder nur die Intro-Dauer messen, auf Wunsch automatisch überspringen; gegen Ende bietet der Player die nächste Folge an |
 | 🌐 **Sprachen & Hoster** | GerDub, GerSub, EngSub; VOE und Vidmoly mit automatischem Fallback und Stream-Prüfung |
-| ⬇️ **Downloads** | Folgen oder ganze Staffeln offline speichern, nur im WLAN, gesehene Folgen automatisch löschen, optional platzsparend komprimiert |
-| ❤️ **Bibliothek** | Favoriten, Weiterschauen-Verlauf mit Fortschritt, Benachrichtigung bei neuen Folgen deiner Favoriten |
-| ☁️ **Sync (optional)** | Favoriten, Verlauf und Fortschritt über einen Ordner in deinem iCloud Drive zwischen iPhone und iPad abgleichen |
+| ⬇️ **Downloads** | Folgen oder ganze Staffeln offline speichern, nur im WLAN, die nächsten Folgen automatisch nachladen, gesehene automatisch löschen, optional platzsparend komprimiert |
+| ❤️ **Bibliothek** | Favoriten, Weiterschauen-Verlauf mit Fortschritt, Markierung am Cover und auf Wunsch Mitteilung bei neuen Folgen |
+| 🧩 **Widgets** | Weiterschauen, Streak und Statistik für den Home-Bildschirm |
+| ☁️ **Sync (optional)** | Favoriten, Verlauf, Fortschritt und Einstellungen über einen Ordner in deinem iCloud Drive zwischen iPhone und iPad abgleichen |
 | 📊 **Statistiken** | Watchtime, täglicher Streak mit Flammen, Top-Serien und -Genres, Sprachen, Lieblingstage und Fun Facts pro Monat, dazu ein Monatsrückblick zum Durchwischen (über iCloud synchronisiert) |
-| 🔔 **Updates** | Hinweis auf neue Versionen und „Was ist neu“ nach jedem Update |
+| 🔔 **Updates** | Hinweis auf neue Versionen und „Was ist neu“ nach jedem Update, Erinnerung vor dem Ablauf der Signatur |
 
-**Datenschutz:** Kein Account, keine eigenen Server, kein Tracking. Alles bleibt auf deinem Gerät
+**Datenschutz:** Kein Account nötig (ein kostenloses aniworld.to-Konto ist optional), keine eigenen Server, kein Tracking. Alles bleibt auf deinem Gerät
 bzw. in deinem eigenen iCloud Drive. Die App spricht nur mit aniworld.to, den Hostern und für den
 Update-Hinweis mit der GitHub-API.
 
@@ -50,9 +52,15 @@ Sideloading-Werkzeug, das sie mit deiner (kostenlosen) Apple-ID signiert.
 | Werkzeug | Läuft auf | So geht's |
 |---|---|---|
 | [AltStore](https://altstore.io) / [SideStore](https://sidestore.io) | iPhone (+ einmalig PC) | Quelle hinzufügen, AniWorld installieren. Updates und Signatur-Erneuerung laufen danach in der App. |
+| [iloader](https://github.com/nab138/iloader) | Linux, Windows, macOS | iPhone per USB anschließen, mit Apple-ID anmelden, IPA auswählen. Unter Linux muss `usbmuxd` laufen. |
 | [Impactor](https://github.com/claration/impactor) | Linux, Windows, macOS | iPhone per USB anschließen, IPA hineinziehen, mit Apple-ID anmelden. Unter Linux muss `usbmuxd` laufen. |
 | [Sideloadly](https://sideloadly.io) | Windows, macOS | IPA hineinziehen, Apple-ID eingeben, *Start*. |
 | [TrollStore](https://github.com/opa334/TrollStore) | iPhone | IPA öffnen und installieren (nur auf unterstützten iOS-Versionen, keine 7-Tage-Grenze). |
+
+> [!TIP]
+> Meldet ein Werkzeug beim Anmelden „HTTP 503“, liegt das nicht an deiner Apple-ID: Apple lehnt seit November
+> 2026 einige Werkzeuge ab, u. a. Impactor 2.7.3 und SideStore ([Hintergrund](https://github.com/SideStore/SideStore/issues/1745)).
+> Nimm dann iloader ab Version 2.4.5 oder eine neuere Version deines Werkzeugs.
 
 AltStore/SideStore-Quelle:
 
@@ -61,14 +69,15 @@ https://github.com/Emanschi/aniworld-ios/releases/latest/download/altstore-sourc
 ```
 
 <details>
-<summary><b>Schritt für Schritt mit Impactor</b></summary>
+<summary><b>Schritt für Schritt mit iloader</b></summary>
 
-1. Auf der [Release-Seite von Impactor](https://github.com/claration/impactor/releases/latest) die Datei
-   für dein System laden: Windows `Impactor-windows-x86_64-setup.exe`, macOS `Impactor-macos-universal.dmg`,
-   Linux `Impactor-linux-x86_64.appimage` (unter Linux muss zusätzlich `usbmuxd` laufen).
+1. Auf der [Release-Seite von iloader](https://github.com/nab138/iloader/releases/latest) die Datei
+   für dein System laden: Windows `iloader-windows-x64.exe` (dazu muss iTunes installiert sein), macOS
+   `iloader-darwin-universal.dmg`, Linux `iloader-linux-amd64.AppImage` (dazu muss `usbmuxd` laufen).
 2. `AniWorld.ipa` aus dem [neuesten Release](https://github.com/Emanschi/aniworld-ios/releases/latest) laden.
 3. iPhone per USB anschließen, entsperren und „Diesem Computer vertrauen“ bestätigen.
-4. Impactor öffnen, mit deiner Apple-ID anmelden (kostenlos reicht), die IPA ins Fenster ziehen, installieren.
+4. iloader öffnen, mit deiner Apple-ID anmelden (kostenlos reicht), eine eigene IPA importieren und
+   `AniWorld.ipa` auswählen.
 5. Beim ersten Mal noch Schritt 3 unten erledigen. Updates: einfach die neue IPA genauso installieren.
 
 </details>
@@ -86,7 +95,8 @@ Favoriten, Verlauf und Downloads bleiben erhalten. Die App weist dich auf neue V
 Beim ersten Start fragt die App nach einem Ordner. Lege im Dialog in iCloud Drive einen Ordner an
 (z. B. „AniWorld“), öffne ihn und tippe auf „Öffnen“. Auf iPad und weiteren Geräten denselben Ordner
 wählen. Der oberste iCloud-Drive-Ordner selbst lässt sich nicht auswählen. Die Daten liegen in einem
-versteckten Unterordner und werden automatisch abgeglichen. Später änderbar unter *Einstellungen*.
+versteckten Unterordner und werden automatisch abgeglichen. Später änderbar unter
+*Einstellungen → Synchronisierung*. Pro Gerät bleiben die Anmeldung, der Download-Ordner und die Downloads.
 
 </details>
 
@@ -97,6 +107,7 @@ versteckten Unterordner und werden automatisch abgeglichen. Später änderbar un
 
 Mit einer kostenlosen Apple-ID ist die Signatur nur 7 Tage gültig. Installiere die IPA einfach neu
 (deine Daten bleiben erhalten) oder nutze AltStore/SideStore, die die Signatur automatisch erneuern.
+Die App erinnert dich auf Wunsch vorher: *Einstellungen → Mitteilungen → Vorher erinnern*.
 
 </details>
 
@@ -125,9 +136,14 @@ Hoster automatisch der Reihe nach durch; manchmal ist ein Hoster vorübergehend 
 <details>
 <summary><b>Wie bekomme ich „Intro überspringen“?</b></summary>
 
-Lege Intro und Outro im Player einmal selbst fest – für eine Folge oder gleich für die ganze Staffel.
-Danach erscheint der Sprung-Button automatisch (auf Wunsch wird auch automatisch übersprungen). Ohne
-eigene Zeiten gibt es den festen Sprung um eine einstellbare Anzahl Sekunden.
+Im Player unter *Optionen → Intro bearbeiten*:
+
+- **Genaue Zeiten:** Anfang und Ende für eine Folge oder die ganze Staffel festlegen. Der Button erscheint
+  dann genau zum Intro (auf Wunsch wird automatisch übersprungen).
+- **Nur die Dauer:** Praktisch, wenn das Intro in jeder Folge woanders beginnt. Einmal am Anfang und einmal am
+  Ende des Intros tippen, dann für die Folge oder die ganze Serie speichern.
+
+Ohne eigene Angaben springt der Button 85 Sekunden weiter.
 
 </details>
 
@@ -156,6 +172,9 @@ brew install xcodegen
 xcodegen generate && open AniworldIOS.xcodeproj     # zum Entwickeln in Xcode
 ```
 
+**Unter Linux:** `scripts/local/xtool.sh` baut die App mit Apples SDK, `scripts/local/isim.sh` zeigt sie zum
+Durchklicken an. Einrichtung und Grenzen stehen in [CONTRIBUTING-AGENTS.md](CONTRIBUTING-AGENTS.md#local-build-and-test-linux).
+
 **Kern testen (Linux/macOS):** Die Scraping-Logik `AniworldKit` ist ein plattformunabhängiges
 Swift-Package.
 
@@ -171,10 +190,12 @@ Package.swift            Swift-Package AniworldKit (Scraping, Extraktoren, Resol
 Sources/AniworldKit/     Kernlogik, plattformunabhängig
 Tests/                   Tests mit HTML-/JSON-Fixtures
 App/Sources/             SwiftUI-App (Features, Player, Downloads, Sync, Benachrichtigungen, Updates)
+Widgets/, Shared/        Widgets und die mit der App geteilten Daten
+receiver/                Optionaler eigener Chromecast-Empfänger
 App/Resources/           Assets, Patchnotes, Lizenztexte
 project.yml              XcodeGen-Spezifikation
 altstore-source.json     Vorlage der AltStore/SideStore-Quelle
-scripts/                 IPA-Build, Icon, AltStore-Quelle
+scripts/                 IPA-Build, Icon, AltStore-Quelle, lokale Test-Werkzeuge (local/)
 .github/workflows/       CI: Tests, IPA-Build, Release
 ```
 

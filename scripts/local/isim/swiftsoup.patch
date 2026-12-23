@@ -1,0 +1,124 @@
+diff -ruN a/Package.swift b/Package.swift
+--- a/Package.swift	2026-12-22 20:36:04.465170409 +0100
++++ b/Package.swift	2026-12-22 20:36:04.468846566 +0100
+@@ -8,17 +8,12 @@
+     platforms: [.macOS(.v12), .iOS(.v13), .tvOS(.v13), .watchOS(.v6)],
+     products: [
+         .library(name: "SwiftSoup", targets: ["SwiftSoup"]),
+-        .executable(name: "SwiftSoupProfile", targets: ["SwiftSoupProfile"])
+-    ],
++            ],
+     targets: [
+         .target(
+             name: "SwiftSoup",
+             path: "Sources"),
+-        .executableTarget(
+-            name: "SwiftSoupProfile",
+-            dependencies: ["SwiftSoup"],
+-            path: "Tools/SwiftSoupProfile"),
+-        .testTarget(
++                .testTarget(
+             name: "SwiftSoupTests",
+             dependencies: ["SwiftSoup"])
+     ]
+diff -ruN a/Sources/IsimShim.swift b/Sources/IsimShim.swift
+--- a/Sources/IsimShim.swift	1970-01-01 01:00:00.000000000 +0100
++++ b/Sources/IsimShim.swift	2026-12-22 20:36:04.469400897 +0100
+@@ -0,0 +1,28 @@
++import Foundation
++extension String.Encoding {
++    static let utf32LittleEndian = String.Encoding(rawValue: 0x9c000100)
++    static let utf32BigEndian = String.Encoding(rawValue: 0x98000100)
++    static let macOSRoman = String.Encoding(rawValue: 30)
++    static let iso2022JP = String.Encoding(rawValue: 21)
++    static let windowsCP1250 = String.Encoding(rawValue: 15)
++    static let windowsCP1251 = String.Encoding(rawValue: 11)
++    static let windowsCP1253 = String.Encoding(rawValue: 13)
++    static let windowsCP1254 = String.Encoding(rawValue: 14)
++    static let isoLatin2 = String.Encoding(rawValue: 9)
++    static let shiftJIS = String.Encoding(rawValue: 8)
++    static let symbol = String.Encoding(rawValue: 6)
++    static let japaneseEUC = String.Encoding(rawValue: 3)
++}
++extension String {
++    func replacingCharacters(in range: Range<String.Index>, with s: String) -> String {
++        String(self[..<range.lowerBound]) + s + String(self[range.upperBound...])
++    }
++}
++extension Data {
++    func range(of needle: Data) -> Range<Int>? {
++        let a = [UInt8](self), b = [UInt8](needle)
++        guard !b.isEmpty, a.count >= b.count else { return nil }
++        for i in 0...(a.count - b.count) where Array(a[i..<i+b.count]) == b { return i..<(i + b.count) }
++        return nil
++    }
++}
+diff -ruN a/Sources/Mutex.swift b/Sources/Mutex.swift
+--- a/Sources/Mutex.swift	2026-12-22 20:36:04.465510850 +0100
++++ b/Sources/Mutex.swift	2026-12-22 20:36:04.469146736 +0100
+@@ -14,28 +14,10 @@
+ /// expensive code paths.
+ final class Mutex: NSLocking, @unchecked Sendable {
+ #if os(macOS) || os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+-    private let unfairLock: UnsafeMutablePointer<os_unfair_lock> = {
+-        let pointer = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
+-        pointer.initialize(to: os_unfair_lock())
+-        return pointer
+-    }()
+-
+-    deinit {
+-        unfairLock.deinitialize(count: 1)
+-        unfairLock.deallocate()
+-    }
+-
+-    func lock() {
+-        os_unfair_lock_lock(unfairLock)
+-    }
+-
+-    func tryLock() -> Bool {
+-        return os_unfair_lock_trylock(unfairLock)
+-    }
+-
+-    func unlock() {
+-        os_unfair_lock_unlock(unfairLock)
+-    }
++    private let inner = NSLock()
++    func lock() { inner.lock() }
++    func tryLock() -> Bool { inner.try() }
++    func unlock() { inner.unlock() }
+ 
+ #elseif os(Windows)
+     private var mutex = CRITICAL_SECTION()
+diff -ruN a/Sources/Pattern.swift b/Sources/Pattern.swift
+--- a/Sources/Pattern.swift	2026-12-22 20:36:04.465582770 +0100
++++ b/Sources/Pattern.swift	2026-12-22 20:36:04.469410477 +0100
+@@ -7,7 +7,7 @@
+ 
+ import Foundation
+ 
+-public struct Pattern: Sendable {
++public struct Pattern: @unchecked Sendable {
+     public static let CASE_INSENSITIVE: Int = 0x02
+     let pattern: String
+     private let compiled: Result<NSRegularExpression, Error>
+diff -ruN a/Sources/StreamReader.swift b/Sources/StreamReader.swift
+--- a/Sources/StreamReader.swift	2026-12-22 20:36:04.465620180 +0100
++++ b/Sources/StreamReader.swift	2026-12-22 20:36:04.469405687 +0100
+@@ -57,7 +57,7 @@
+                 if buffer.count > 0 {
+                     // Buffer contains last line in file (not terminated by delimiter).
+                     let line = String(data: buffer as Data, encoding: encoding)
+-                    buffer.count = 0
++                    buffer = Data()
+                     return line
+                 }
+             }
+@@ -68,7 +68,7 @@
+     /// Start reading from the beginning of file.
+     func rewind() {
+         fileHandle.seek(toFileOffset: 0)
+-        buffer.count = 0
++        buffer = Data()
+         atEof = false
+     }
+ 

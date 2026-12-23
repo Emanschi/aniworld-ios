@@ -17,7 +17,9 @@ final class NowPlayingController {
 
     private let handlers: Handlers
     private var targets: [(MPRemoteCommand, Any)] = []
-    private var artworkURL: URL?
+    private var artworkSources: [URL] = []
+    /// After a failed attempt the cover is tried again, but not before this time.
+    private var retryArtworkAt = Date.distantFuture
     private var artwork: MPMediaItemArtwork?
     private var artworkTask: Task<Void, Never>?
     private var isTornDown = false
@@ -77,9 +79,10 @@ final class NowPlayingController {
         center.previousTrackCommand.isEnabled = false
     }
 
-    /// Updates the info center. Cheap enough to call about once per second.
+    /// Updates the info center. Cheap enough to call about once per second. `covers`: possible cover files or
+    /// links, best first. `isAdvancing` false = loading: the shown time must not run ahead.
     func update(title: String, subtitle: String, duration: Double, elapsed: Double,
-                rate: Float, isPlaying: Bool, hasNext: Bool, coverURL: URL?) {
+                rate: Float, isPlaying: Bool, isAdvancing: Bool, hasNext: Bool, covers: [URL]) {
         guard !isTornDown else { return }
         MPRemoteCommandCenter.shared().nextTrackCommand.isEnabled = hasNext
 
@@ -87,28 +90,40 @@ final class NowPlayingController {
             MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyArtist: subtitle,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: max(elapsed, 0),
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? (isAdvancing ? Double(rate) : 0.0001) : 0.0,
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(rate),
         ]
         if duration.isFinite, duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
-        if coverURL != artworkURL {
-            artworkURL = coverURL
+        if covers != artworkSources {
+            artworkSources = covers
             artwork = nil
-            loadArtwork(coverURL)
+            loadArtwork(covers)
+        } else if artwork == nil, Date() >= retryArtworkAt {
+            loadArtwork(covers)
         }
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 
-    private func loadArtwork(_ url: URL?) {
+    private func loadArtwork(_ sources: [URL]) {
         artworkTask?.cancel()
-        guard let url else { return }
+        retryArtworkAt = .distantFuture
+        guard !sources.isEmpty else { return }
         artworkTask = Task { [weak self] in
-            guard let result = try? await URLSession.shared.data(from: url),
-                  !Task.isCancelled, let image = UIImage(data: result.0) else { return }
+            var image: UIImage?
+            for url in sources where image == nil {
+                guard let (data, response) = try? await URLSession.shared.data(from: url) else { continue }
+                // An error page must not count as a cover.
+                guard ((response as? HTTPURLResponse)?.statusCode ?? 200) < 400 else { continue }
+                image = UIImage(data: data)
+            }
+            guard let self, !Task.isCancelled, !self.isTornDown, self.artworkSources == sources else { return }
+            guard let image else {
+                self.retryArtworkAt = Date().addingTimeInterval(20)
+                return
+            }
             let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-            guard let self, !self.isTornDown, self.artworkURL == url else { return }
             self.artwork = art
             var info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
             info[MPMediaItemPropertyArtwork] = art

@@ -14,6 +14,9 @@ struct AniworldApp: App {
         // Muss vor dem Ende des App-Starts passieren (BGTaskScheduler.register).
         env.watcher.configure()
         env.widgets.start()
+        env.settingsSync.start()
+        // Nach einem neuen Sideload gilt sofort das neue Ablaufdatum, auch bei einem Start im Hintergrund.
+        Task { await env.sideloadReminder.reschedule() }
     }
 
     var body: some Scene {
@@ -27,6 +30,7 @@ struct AniworldApp: App {
                 .environment(env.watcher)
                 .environment(env.stats)
                 .environment(env.streakReminders)
+                .environment(env.sideloadReminder)
                 .environment(env.network)
                 .environment(env.auth)
                 .environment(\.aniworld, env.service)
@@ -37,6 +41,9 @@ struct AniworldApp: App {
                         Task { await env.watcher.runIfDue() }
                         env.widgets.appBecameActive()
                         env.streakReminders.scheduleSoon()
+                        env.auth.checkExpiry()
+                        env.downloads.refill.refillAllIfDue()
+                        Task { await env.sideloadReminder.reschedule() }
                     case .background:
                         env.watcher.scheduleBackgroundRefresh()
                         env.widgets.flush()
@@ -62,6 +69,8 @@ struct AppEnvironment {
     let stats: WatchStatsStore
     let widgets: WidgetSnapshotWriter
     let streakReminders: StreakReminderScheduler
+    let sideloadReminder: SideloadReminderScheduler
+    let settingsSync: SettingsSync
     let network: NetworkStatus
     let auth: AniworldAuthStore
 
@@ -75,16 +84,37 @@ struct AppEnvironment {
         let settings = SettingsStore()
         let network = NetworkStatus()
         let auth = AniworldAuthStore()
+        let downloads = DownloadManager(service: service, settings: settings, library: library,
+                                        stats: stats, network: network)
+        let playback = PlaybackCoordinator(service: service, library: library, settings: settings)
+        playback.downloadedEpisodes = { [weak downloads] slug in
+            downloads?.records.filter { $0.series.slug == slug }.map(\.episode) ?? []
+        }
+        let watcher = EpisodeWatcher(service: service, library: library, settings: settings)
+        let streakReminders = StreakReminderScheduler(stats: stats, settings: settings)
+        let sideloadReminder = SideloadReminderScheduler(settings: settings)
+        let settingsSync = SettingsSync(settings: settings)
+        settingsSync.onApplied = { [weak watcher] in
+            Task {
+                // Eine Mitteilung wurde auf einem anderen Gerät eingeschaltet: Hier braucht sie auch die Erlaubnis.
+                if settings.notifyNewEpisodes || settings.streakReminders || settings.sideloadReminder {
+                    await watcher?.requestAuthorizationIfUndecided()
+                }
+                streakReminders.scheduleSoon()
+                await sideloadReminder.reschedule()
+            }
+        }
         return AppEnvironment(
             service: service, library: library, settings: settings,
-            playback: PlaybackCoordinator(service: service, library: library, settings: settings),
-            sync: LibrarySyncService(library: library, stats: stats),
-            downloads: DownloadManager(service: service, settings: settings, library: library,
-                                     stats: stats, network: network),
-            watcher: EpisodeWatcher(service: service, library: library, settings: settings),
+            playback: playback,
+            sync: LibrarySyncService(library: library, stats: stats, settings: settingsSync),
+            downloads: downloads,
+            watcher: watcher,
             stats: stats,
             widgets: WidgetSnapshotWriter(stats: stats, library: library),
-            streakReminders: StreakReminderScheduler(stats: stats, settings: settings),
+            streakReminders: streakReminders,
+            sideloadReminder: sideloadReminder,
+            settingsSync: settingsSync,
             network: network,
             auth: auth
         )

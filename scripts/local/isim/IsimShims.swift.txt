@@ -1,0 +1,55 @@
+// Only for the isim test copy: APIs that isim 0.36 does not have yet. Never part of the app.
+import AVFoundation
+import Foundation
+import SwiftUI
+extension UserDefaults {
+    func data(forKey k: String) -> Data? { object(forKey: k) as? Data }
+    func stringArray(forKey k: String) -> [String]? { object(forKey: k) as? [String] }
+}
+extension Data {
+    func range(of needle: Data) -> Range<Int>? {
+        let a = [UInt8](self), b = [UInt8](needle)
+        guard !b.isEmpty, a.count >= b.count else { return nil }
+        for i in 0...(a.count - b.count) where Array(a[i..<i+b.count]) == b { return (startIndex + i)..<(startIndex + i + b.count) }
+        return nil
+    }
+}
+extension FileManager {
+    func url(for d: SearchPathDirectory, in m: SearchPathDomainMask, appropriateFor: URL?, create: Bool) throws -> URL {
+        guard let u = urls(for: d, in: m).first else { throw CocoaError(.fileNoSuchFile) }
+        if create { try createDirectory(at: u, withIntermediateDirectories: true, attributes: nil) }
+        return u
+    }
+}
+extension AVPlayerItem {
+    var preferredMaximumResolution: CGSize { get { .zero } set {} }
+    var externalMetadata: [AVMetadataItem] { get { [] } set {} }
+}
+let AVURLAssetAllowsCellularAccessKey = "c"
+let AVURLAssetAllowsExpensiveNetworkAccessKey = "e"
+class AVAssetDownloadTask: URLSessionTask {}
+protocol AVAssetDownloadDelegate: URLSessionTaskDelegate {}
+final class AVAssetDownloadURLSession {
+    init(configuration: URLSessionConfiguration, assetDownloadDelegate: AVAssetDownloadDelegate?, delegateQueue: OperationQueue?) {}
+    var allTasks: [URLSessionTask] { get async { [] } }
+    func makeAssetDownloadTask(asset: AVURLAsset, assetTitle: String, assetArtworkData: Data?, options: [String: Any]?) -> AVAssetDownloadTask? { nil }
+}
+extension View {
+    func confirmationDialog<T, A: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic,
+                                        presenting: T?, @ViewBuilder actions: @escaping (T) -> A) -> some View {
+        confirmationDialog(title, isPresented: isPresented, titleVisibility: titleVisibility,
+                           actions: { if let p = presenting { actions(p) } })
+    }
+    func confirmationDialog<T, A: View, M: View>(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic,
+                                        presenting: T?, @ViewBuilder actions: @escaping (T) -> A,
+                                        @ViewBuilder message: @escaping (T) -> M) -> some View {
+        confirmationDialog(title, isPresented: isPresented, titleVisibility: titleVisibility,
+                           actions: { if let p = presenting { actions(p) } },
+                           message: { if let p = presenting { message(p) } })
+    }
+}
+
+// isim doesn't report changed defaults; synced settings are then noticed at the next sync.
+extension UserDefaults {
+    static let didChangeNotification = Notification.Name("NSUserDefaultsDidChangeNotification")
+}

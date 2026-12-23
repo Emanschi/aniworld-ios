@@ -31,7 +31,7 @@ Ohne diesen Empfänger funktioniert das Streamen weiterhin, dann mit dem Standar
    (steht auf der Verpackung oder unter Geräte-Einstellungen → Info). Nach der Registrierung das Gerät
    einmal neu starten; es dauert bis zu 15 Minuten, bis es aktiv ist. Alternativ die App
    veröffentlichen („Publish“), dann läuft sie auf allen Geräten.
-5. **In der App eintragen.** AniWorld → Einstellungen → „Fernseher (Chromecast)“ → „Eigene
+5. **In der App eintragen.** AniWorld → Einstellungen → „Chromecast“ → „Eigene
    Empfänger-App-ID“ → Application ID einfügen. Beim nächsten Streamen startet der Fernseher den
    AniWorld-Empfänger.
 

@@ -43,7 +43,13 @@ struct StreakWidgetView: View {
         case .systemMedium:
             if let streak { medium(streak) } else { WidgetHintView(text: "Öffne AniWorld, um das Widget zu füllen", systemImage: "flame.fill") }
         default:
-            if let streak { small(streak) } else { WidgetHintView(text: "Öffne AniWorld, um das Widget zu füllen", systemImage: "flame.fill") }
+            if let streak {
+                ViewThatFits(in: .vertical) {
+                    small(streak, icon: 34, number: 44)
+                    small(streak, icon: 26, number: 36)
+                    small(streak, icon: 20, number: 30)
+                }
+            } else { WidgetHintView(text: "Öffne AniWorld, um das Widget zu füllen", systemImage: "flame.fill") }
         }
     }
 
@@ -55,12 +61,12 @@ struct StreakWidgetView: View {
         return ("Starte deine Serie", WidgetTheme.textSecondary, nil)
     }
 
-    private func small(_ s: WidgetSnapshot.Streak) -> some View {
+    private func small(_ s: WidgetSnapshot.Streak, icon: CGFloat, number: CGFloat) -> some View {
         let status = statusText(s)
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .center, spacing: 6) {
                 Image(systemName: "flame.fill")
-                    .font(.system(size: 34, weight: .bold))
+                    .font(.system(size: icon, weight: .bold))
                     .foregroundStyle(s.current > 0 ? WidgetTheme.flameGradient : LinearGradient(colors: [WidgetTheme.textTertiary], startPoint: .top, endPoint: .bottom))
                 Spacer(minLength: 0)
                 if s.todayDone {
@@ -71,7 +77,7 @@ struct StreakWidgetView: View {
             }
             Spacer(minLength: 0)
             Text("\(s.current)")
-                .font(.system(size: 44, weight: .heavy, design: .rounded))
+                .font(.system(size: number, weight: .heavy, design: .rounded))
                 .foregroundStyle(Color.white)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)

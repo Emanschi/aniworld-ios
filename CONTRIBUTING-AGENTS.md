@@ -1,8 +1,9 @@
 # Build plan & ownership (for the implementing agents)
 
 iOS port of [dxmoc/aniworld-cli](https://github.com/dxmoc/aniworld-cli) (GPL-3.0). SwiftUI, iOS 17+,
-Swift 5 language mode, dark UI, **German UI texts**. No Mac is available locally: the app target is
-only compiled in GitHub Actions (macOS runner, XcodeGen → unsigned IPA). `AniworldKit` builds and
+Swift 5 language mode, dark UI, **German UI texts**. No Mac is available locally; releases are
+built in GitHub Actions (macOS runner, XcodeGen → unsigned IPA). The app target can also be compiled and
+clicked through on Linux, see "Local build and test". `AniworldKit` builds and
 tests on Linux with `swift build` / `swift test`.
 
 ## Layout
@@ -27,9 +28,39 @@ Only edit files you own. `App/Sources/App/AniworldApp.swift` belongs to the inte
 - Shared objects reach views via `@Environment(LibraryStore.self)`, `@Environment(SettingsStore.self)`,
   `@Environment(PlaybackCoordinator.self)`, `@Environment(\.aniworld)`.
 
+## Local build and test (Linux)
+
+Do this for every change to `App/`, `Widgets/` or `Shared/`, before the PR. Needs Docker; downloads and builds
+go to `$ANIWORLD_LOCAL` (default `~/.cache/aniworld-local`), nothing into the repo.
+
+1. **Logic:** `swift test` (AniworldKit and `Tests/AniworldSyncLogicTests`). New pure logic belongs into a file
+   listed in the `AniworldSyncLogic` target, with a test.
+2. **Click through (isim):** `scripts/local/isim.sh setup` once, then
+   - `scripts/local/isim.sh build` (seconds; working tree including uncommitted changes)
+   - `scripts/local/isim.sh ui iphonese "wait 6; taptext Overgeared; wait 5; shot /w/out/a.png"`; commands are
+     `wait N`, `taptext <exact text>`, `tap x y` (points; needed for menu items and icons), `drag x1 y1 x2 y2` (points), `shot <file>`, `dump views <file>`. A wrong
+     command or missing text stops the script or does nothing, so always look at the screenshots.
+     Devices: `iphonese`, `iphone15`, `iphone15promax`, `ipadair11`.
+   - `scripts/local/isim.sh preview contM iphonese` for a `#Preview`; the widget previews are in
+     `scripts/local/isim/WidgetPreviews.swift.txt`.
+   - The tutorial is switched off in the test data (`tutorial.seenRevision` = 999 in the app's preferences plist
+     under `~/.cache/aniworld-local/isim/data`); remove the key to test it, or use Einstellungen → Tutorial ansehen.
+   - Limits: no HLS (a test video plays instead) and no HLS downloads, toggles inside menus are not drawn, system
+     buttons stay English, some SF Symbols are dashed boxes, no real lock screen, cast,
+     iCloud or hoster playback. A missing API goes into `scripts/local/isim/IsimShims.swift.txt`; never change
+     the app for isim.
+3. **Compile with Apple's SDK (xtool):** isim accepts code that Apple's compiler rejects (e.g. "unable to
+   type-check this expression in reasonable time"), so run this at least once before the PR.
+   - Once: the user downloads the Xcode `.xip` with their Apple ID and accepts the licence (agents never do
+     that), then `scripts/local/xtool.sh setup <file.xip>`.
+   - `scripts/local/xtool.sh build` takes about 3 minutes. The IPA is for compile checks and quick tests: the App
+     Group is not in its signature, so widgets may stay empty. Releases are only built on GitHub.
+
+Report what was really tested. Chromecast, lock screen, iCloud sync and sideload signature always need a device.
+
 ## Rules
 
 - No third-party dependencies besides SwiftSoup (Core only).
-- Since UI code can't be compiled locally, write conservative, well-known SwiftUI/AVKit APIs that
+- Write conservative, well-known SwiftUI/AVKit APIs that
   exist in iOS 17 SDK; avoid iOS 18+-only APIs unless guarded with `if #available`.
 - Commit your work to your branch with clear messages. Do not push.

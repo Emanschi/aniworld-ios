@@ -525,7 +525,7 @@
     var file_id = 7156800;
     var file_id_clone = 7156800;
     var file_code = '8irnzzsknabi';
-    var moly_sid = '7156800-185-209-1781429045-a018fb490fb18ecbdc8c9503e36fb454';
+    var moly_sid = '0000000-203-0-1781429045-00000000000000000000000000000000';
     var molyReferer = window.molyReferer || (typeof $.cookie === 'function' ? $.cookie('ref_url') : "") || "direct";
   </script>
 
@@ -569,7 +569,7 @@
 
     var player = jwplayer("vplayer");
     var playerInstance = player.setup({
-      sources: [{ file: 'https://box-1583-q.vmeas.cloud/hls2/04/01431/8irnzzsknabi_n/master.m3u8?t=LSdXTly6ULF2LcnJc9xG57vnfvI5JYB6nzPk0hJUBJ4=&s=1781429045&e=43200&v=&i=0.4&sp=0&asn=39351' }],
+      sources: [{ file: 'https://box-1583-q.vmeas.cloud/hls2/04/01431/8irnzzsknabi_n/master.m3u8?t=EXAMPLE0TOKEN000000000000000000000000000000=&s=1781429045&e=43200&v=&i=0.4&sp=0&asn=64496' }],
       image: "https://box-1583-q.vmeas.cloud/i/04/01431/8irnzzsknabi.jpg",
       bitrate: "2160000",
       label: "720p HD",
@@ -749,12 +749,12 @@
       var isCurrentlyOut = false;
       var isVerified = false;
 
-      var mSid = '7156800-185-209-1781429045-a018fb490fb18ecbdc8c9503e36fb454';
+      var mSid = '0000000-203-0-1781429045-00000000000000000000000000000000';
       var mToken = 'd0b7420a29224dbfbb8766e2eb5c458ba1085a0e653cd8c22d657c849702d923'; 
       var mFile = '8irnzzsknabi';
       var mUsr = '561890';
       var mEar = '1';
-      var mAsn = "39351";
+      var mAsn = "64496";
       var mRef = molyReferer;
       var pingUrl = 'https://sw.vidmoly.me/v1/ping';
       var watchUrl = 'https://sw.vidmoly.me/v1/watch';
@@ -933,11 +933,11 @@
     var abLoad = false;
 
 function adBlockControl(vmAdBlocked1) {
-      $.post('#REMOVED_URL_1#', { user: '561890', 'hash': '7156800-185-209-1781429045-a018fb490fb18ecbdc8c9503e36fb454', 'block': vmAdBlocked1 }, function (data1) {
+      $.post('#REMOVED_URL_1#', { user: '561890', 'hash': '0000000-203-0-1781429045-00000000000000000000000000000000', 'block': vmAdBlocked1 }, function (data1) {
         window.ab3Interval = setInterval(function () {
           ab3Started--;
           if (ab3Started === 0) {
-            $.post('#REMOVED_URL_2#', { 'user': '561890', 'hash': '7156800-185-209-1781429045-a018fb490fb18ecbdc8c9503e36fb454' }, function (data2) { }, 'json');
+            $.post('#REMOVED_URL_2#', { 'user': '561890', 'hash': '0000000-203-0-1781429045-00000000000000000000000000000000' }, function (data2) { }, 'json');
             $.get('#REMOVED_URL_3#' + vmAdBlocked1, function (data) { $('#fviews').html(data); });
             if (window.ab3Interval != null) {
               clearInterval(window.ab3Interval);

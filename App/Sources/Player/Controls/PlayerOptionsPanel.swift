@@ -1,7 +1,7 @@
 import SwiftUI
 import AniworldKit
 
-/// Language and hoster selection plus the intro/outro editor.
+/// Language and hoster selection plus the intro editor.
 struct PlayerOptionsPanel: View {
     let vm: PlayerViewModel
     let onClose: () -> Void
@@ -36,15 +36,28 @@ struct PlayerOptionsPanel: View {
                             }
                         }
                     }
+                    if vm.hasDownload {
+                        sectionTitle("Quelle")
+                        PlayerChoiceRow(title: "Download abspielen", selected: vm.isOfflinePlayback) {
+                            vm.playFromDownload(true)
+                            onClose()
+                        }
+                        PlayerChoiceRow(title: "Online streamen", selected: !vm.isOfflinePlayback) {
+                            vm.playFromDownload(false)
+                            onClose()
+                        }
+                    }
                     if vm.availableLanguages.isEmpty && vm.availableHosters.isEmpty {
                         sectionTitle("Sprache & Hoster")
-                        Text("Für diese Folge gibt es keine Auswahl, z. B. weil sie als Download offline läuft.")
+                        Text(vm.isOfflinePlayback
+                             ? "Die Folge läuft als Download. Wähle „Online streamen“, um Sprache oder Hoster zu wechseln."
+                             : "Für diese Folge gibt es gerade keine Auswahl.")
                             .font(.system(.footnote, design: .rounded))
                             .foregroundStyle(Theme.textSecondary)
                             .padding(.horizontal, 4)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    sectionTitle("Intro & Outro")
+                    sectionTitle("Intro")
                     Button {
                         onOpen(.introEditor)
                     } label: {
@@ -52,7 +65,7 @@ struct PlayerOptionsPanel: View {
                             Image(systemName: "scissors")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.accent)
-                            Text("Intro & Outro bearbeiten")
+                            Text("Intro bearbeiten")
                                 .font(.system(.body, design: .rounded).weight(.medium))
                                 .foregroundStyle(.white)
                             Spacer(minLength: 8)

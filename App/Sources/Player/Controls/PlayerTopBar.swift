@@ -5,6 +5,8 @@ struct PlayerTopBar: View {
     let vm: PlayerViewModel
     /// False while loading: only the close button and titles are shown.
     var showsTools: Bool = true
+    /// Narrow layout: AirPlay and Picture in Picture are left out.
+    var compact: Bool = false
     let onOptions: () -> Void
 
     var body: some View {
@@ -41,11 +43,13 @@ struct PlayerTopBar: View {
     private var tools: some View {
         HStack(spacing: 10) {
             CastButton(vm: vm)
-            AirPlayButton()
-                .frame(width: 28, height: 28)
-                .frame(width: 40, height: 40)
-                .background(.ultraThinMaterial, in: Circle())
-            if vm.pip.isPossible {
+            if !compact {
+                AirPlayButton()
+                    .frame(width: 28, height: 28)
+                    .frame(width: 40, height: 40)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            if !compact && vm.pip.isPossible {
                 PlayerIconButton(
                     systemName: vm.pip.isActive ? "pip.exit" : "pip.enter",
                     label: "Bild-in-Bild"
@@ -53,7 +57,7 @@ struct PlayerTopBar: View {
                     vm.pip.toggle()
                 }
             }
-            // Always available: besides language/hoster it holds the intro/outro editor.
+            // Always available: besides language/hoster it holds the intro editor.
             PlayerIconButton(systemName: "ellipsis", label: "Optionen", action: onOptions)
         }
     }

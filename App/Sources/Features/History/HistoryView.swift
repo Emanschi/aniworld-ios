@@ -5,9 +5,10 @@ struct HistoryView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(PlaybackCoordinator.self) private var playback
     @State private var confirmClear = false
+    @State private var path: [SeriesSummary] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Group {
                 if library.history.isEmpty {
                     ContentUnavailableView(
@@ -53,12 +54,22 @@ struct HistoryView: View {
     private var historyList: some View {
         List {
             ForEach(library.history) { entry in
-                Button {
-                    playback.resume(entry)
-                } label: {
-                    HistoryRow(entry: entry)
+                HStack(spacing: 4) {
+                    Button {
+                        playback.resume(entry)
+                    } label: {
+                        HistoryRow(entry: entry, caughtUp: playback.caughtUp(entry))
+                    }
+                    .buttonStyle(PressableStyle())
+                    // A button, not a NavigationLink: that would take over the whole list row.
+                    Button {
+                        path.append(entry.series)
+                    } label: {
+                        SeriesInfoIcon()
+                    }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("Zur Serie \(entry.series.title)")
                 }
-                .buttonStyle(PressableStyle())
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 8, leading: Theme.screenPadding, bottom: 8, trailing: Theme.screenPadding))
@@ -86,8 +97,20 @@ struct HistoryView: View {
     }
 }
 
+/// "i" that leads to the series page, next to things that start playing when tapped.
+struct SeriesInfoIcon: View {
+    var body: some View {
+        Image(systemName: "info.circle")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(Theme.accent)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+}
+
 struct HistoryRow: View {
     let entry: WatchEntry
+    var caughtUp: CaughtUp?
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -106,9 +129,16 @@ struct HistoryRow: View {
                 Text(Format.relative(entry.updatedAt))
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
-                if entry.isFinished {
+                if let caughtUp {
+                    Label(caughtUp.label, systemImage: caughtUp == .waiting ? "clock" : "checkmark.circle.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Theme.success)
+                        .padding(.top, 2)
+                } else if entry.isFinished {
                     Label("Nächste Folge", systemImage: "forward.end.fill")
                         .font(.caption.weight(.bold))
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(.white)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)

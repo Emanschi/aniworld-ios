@@ -26,8 +26,20 @@ struct StatsWidgetView: View {
     private var content: some View {
         if let snapshot = entry.snapshot {
             switch family {
-            case .systemMedium: medium(snapshot)
-            case .systemLarge: large(snapshot)
+            // Smaller charts where the widget is lower (small iPhones, enlarged display).
+            case .systemMedium:
+                ViewThatFits(in: .vertical) {
+                    medium(snapshot, chart: 62)
+                    medium(snapshot, chart: 52)
+                    medium(snapshot, chart: 40)
+                }
+            case .systemLarge:
+                ViewThatFits(in: .vertical) {
+                    large(snapshot, week: 72, month: 60)
+                    large(snapshot, week: 58, month: 46)
+                    large(snapshot, week: 44, month: 34)
+                    large(snapshot, week: 34, month: 28)
+                }
             default: small(snapshot)
             }
         } else {
@@ -93,7 +105,7 @@ struct StatsWidgetView: View {
     // MARK: Small
 
     private func small(_ s: WidgetSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             header("Diese Woche")
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 1) {
@@ -113,7 +125,7 @@ struct StatsWidgetView: View {
 
     // MARK: Medium
 
-    private func medium(_ s: WidgetSnapshot) -> some View {
+    private func medium(_ s: WidgetSnapshot, chart: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 header("Diese Woche")
@@ -122,7 +134,7 @@ struct StatsWidgetView: View {
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .foregroundStyle(Color.white)
             }
-            barChart(s.week.weekdaySeconds, height: 62, highlightToday: true)
+            barChart(s.week.weekdaySeconds, height: chart, highlightToday: true)
             HStack(alignment: .top, spacing: 14) {
                 metric("\(s.week.completedEpisodes)", "Folgen", size: 16)
                 metric("\(s.week.seriesCount)", "Serien", size: 16)
@@ -137,7 +149,7 @@ struct StatsWidgetView: View {
 
     // MARK: Large
 
-    private func large(_ s: WidgetSnapshot) -> some View {
+    private func large(_ s: WidgetSnapshot, week: CGFloat, month: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -147,7 +159,7 @@ struct StatsWidgetView: View {
                         .font(.system(size: 18, weight: .heavy, design: .rounded))
                         .foregroundStyle(Color.white)
                 }
-                barChart(s.week.weekdaySeconds, height: 58, highlightToday: true)
+                barChart(s.week.weekdaySeconds, height: week, highlightToday: true)
                 HStack(alignment: .top, spacing: 14) {
                     metric("\(s.week.completedEpisodes)", "Folgen", size: 16)
                     metric("\(s.week.seriesCount)", "Serien", size: 16)
@@ -159,7 +171,7 @@ struct StatsWidgetView: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(WidgetTheme.surface))
+            .background(WidgetCard())
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -176,7 +188,7 @@ struct StatsWidgetView: View {
                         .font(.system(size: 18, weight: .heavy, design: .rounded))
                         .foregroundStyle(Color.white)
                 }
-                barChart(s.month.weekdaySeconds, height: 46, highlightToday: false)
+                barChart(s.month.weekdaySeconds, height: month, highlightToday: false)
                 Text("nach Wochentag")
                     .font(WidgetTheme.font(9, .medium))
                     .foregroundStyle(WidgetTheme.textTertiary)
@@ -191,7 +203,7 @@ struct StatsWidgetView: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(WidgetTheme.surface))
+            .background(WidgetCard())
 
             Spacer(minLength: 0)
         }

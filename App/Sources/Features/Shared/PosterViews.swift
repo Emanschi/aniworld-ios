@@ -5,10 +5,15 @@ import AniworldKit
 struct PosterCard: View {
     let series: SeriesSummary
     var width: CGFloat?
+    @Environment(EpisodeWatcher.self) private var watcher
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             SeriesCover(series: series)
+                .overlay(alignment: .topLeading) {
+                    let count = watcher.newEpisodeCount(series.slug)
+                    if count > 0 { NewEpisodeBadge(count: count) }
+                }
                 .cardShadow()
             Text(series.title)
                 .font(AppFont.caption)
@@ -19,6 +24,23 @@ struct PosterCard: View {
         }
         .frame(width: width)
         .contentShape(Rectangle())
+    }
+}
+
+/// Mark on the cover of a favorite with episodes that came out since it was last opened.
+struct NewEpisodeBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(count == 1 ? "Neue Folge" : "\(count) neue Folgen")
+            .font(.system(.caption2, design: .rounded).weight(.heavy))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Capsule().fill(Theme.accentGradient))
+            .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+            .padding(6)
     }
 }
 
@@ -52,6 +74,7 @@ struct PosterRow: View {
 struct ContinueCard: View {
     let entry: WatchEntry
     var width: CGFloat = 260
+    var caughtUp: CaughtUp?
 
     var body: some View {
         SeriesCover(series: entry.series, aspect: 16.0 / 9.0)
@@ -100,6 +123,7 @@ struct ContinueCard: View {
     }
 
     private var subtitle: String {
+        if let caughtUp { return caughtUp.label }
         if entry.isFinished { return "Nächste Folge nach \(entry.episode.code)" }
         let remaining = Format.remaining(entry.remaining)
         return remaining.isEmpty ? entry.episode.code : "\(entry.episode.code) · \(remaining)"

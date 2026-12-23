@@ -10,7 +10,6 @@ struct SkipPill: Equatable {
     var title: String
     /// Id of the skip segment; nil for the fixed-jump intro fallback.
     var segmentId: String?
-    var isEnding: Bool
 }
 
 /// Drives one player screen: resolves a stream, owns the `AVPlayer`, saves progress,
@@ -45,12 +44,19 @@ final class PlayerViewModel {
     var hasItem = false
     var skipTimes: [SkipTime] = []
     var activeSkipSegment: SkipTime?
-    /// Skip pill that is currently offered (intro, recap, outro or fixed-jump fallback), nil when none.
+    /// Skip pill that is currently offered (intro, recap or fixed-jump fallback), nil when none.
     private(set) var skipPill: SkipPill?
     /// User-defined times that apply to the current episode (episode entry first, then season entry).
     private(set) var customSkip: CustomSkip?
     /// Shows the small "Kein Intro hinterlegt" card.
     private(set) var noIntroPromptVisible = false
+    /// The user hid the "Als Nächstes" card for this episode.
+    private var nextUpHiddenFor: String?
+    /// Small card that offers the next episode in the last part, without starting it by itself.
+    var offersNext: Bool {
+        hasNext && countdown == nil && nextUpHiddenFor != episode.id
+            && EpisodeProgress.offersNext(position: position, duration: duration)
+    }
     /// New streak length while the "Streak verlängert" banner is shown, nil otherwise.
     private(set) var streakCelebration: Int?
     /// "Du schaust über mobile Daten": shown (playback paused) at most once per app session.
@@ -79,7 +85,10 @@ final class PlayerViewModel {
     /// Chromecast session; while active the local player stays paused and controls go to the TV.
     let cast = CastController()
     @ObservationIgnored private var currentStream: ResolvedStream?
-    @ObservationIgnored private var castStatusCount = 0
+    /// Device to cast to once the episode is loaded online (a downloaded HLS package can't be cast).
+    @ObservationIgnored private var pendingCastDevice: CastDiscovery.Device?
+    /// The user (or a broken download) asked for the online stream although a download exists.
+    private(set) var prefersStreaming = false
     @ObservationIgnored private var nextUpAnnouncedFor: String?
 
     // Internals
@@ -109,6 +118,11 @@ final class PlayerViewModel {
     @ObservationIgnored private var skipStateEpisodeID: String?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var interruptionObserver: NSObjectProtocol?
+    /// Last time the player stopped without `pause()` being called (e.g. by iOS for a phone call).
+    @ObservationIgnored private var pausedBySystemAt = Date.distantPast
+    @ObservationIgnored private var pausedByUser = false
+    @ObservationIgnored private var resumeAfterInterruption = false
     @ObservationIgnored private var statusObservation: NSKeyValueObservation?
     @ObservationIgnored private var timeControlObservation: NSKeyValueObservation?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
@@ -124,9 +138,8 @@ final class PlayerViewModel {
     @ObservationIgnored private var tickCount = 0
     /// Sum of `numberOfBytesTransferred` of the current item's access log at the last sample.
     @ObservationIgnored private var lastLoggedBytes: Int64 = 0
-    /// Watched fraction (0...1) of the current episode at the last progress save.
-    @ObservationIgnored private var lastWatchedFraction: Double = 0
-    private static let watchedThreshold = 0.9
+    /// The current episode was watched to the end in this session (same rule as the library).
+    @ObservationIgnored private var watchedThisSession = false
     @ObservationIgnored private var nextInfo: (EpisodeRef, [EpisodeRef])?
     @ObservationIgnored private var isShutdown = false
     @ObservationIgnored private var attached = false
@@ -148,7 +161,33 @@ final class PlayerViewModel {
         self.currentLanguage = session.language
     }
 
-    var introSkipSeconds: Int { settings?.introSkipSeconds ?? 85 }
+    /// Own intro length for this episode or series, nil when the standard applies.
+    var ownIntroLength: IntroLength? {
+        library?.introLength(seriesSlug: series.slug, season: episode.season, episode: episode.number)
+    }
+
+    /// How far "Intro überspringen" jumps: episode, then series, then the standard length.
+    var introSkipSeconds: Int { ownIntroLength?.seconds ?? IntroLength.standard }
+
+    func saveIntroLength(_ seconds: Int, wholeSeries: Bool) {
+        guard let library else { return }
+        if wholeSeries {
+            // Must not stay hidden behind an older entry for this episode.
+            library.removeIntroLength(key: IntroLength.key(seriesSlug: series.slug, season: episode.season,
+                                                           episode: episode.number))
+        }
+        library.setIntroLength(IntroLength(
+            seriesSlug: series.slug, season: wholeSeries ? nil : episode.season,
+            episode: wholeSeries ? nil : episode.number, seconds: seconds, updatedAt: Date()))
+        noIntroPromptVisible = false
+        introPromptHandledFor = episode.id
+        fixedIntroSkipUsed = false
+    }
+
+    func removeIntroLength() {
+        guard let current = ownIntroLength else { return }
+        library?.removeIntroLength(key: current.key)
+    }
 
     // MARK: Lifecycle
 
@@ -192,6 +231,15 @@ final class PlayerViewModel {
         timeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             MainActor.assumeIsolated { self?.tick(time, fromCast: false) }
         }
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                .flatMap(AVAudioSession.InterruptionType.init(rawValue:))
+            let options = AVAudioSession.InterruptionOptions(
+                rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            MainActor.assumeIsolated { self?.audioInterrupted(type, shouldResume: options.contains(.shouldResume)) }
+        }
         timeControlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             let status = player.timeControlStatus
             Task { @MainActor in self?.timeControlChanged(status: status) }
@@ -200,6 +248,7 @@ final class PlayerViewModel {
 
     func start() {
         configureAudioSession()
+        downloads?.setPlaying(episode.id)
         beginLoad(startAt: initialSession.startAt, language: initialSession.language, excluding: [])
     }
 
@@ -218,6 +267,8 @@ final class PlayerViewModel {
         celebrationTask?.cancel()
         cast.shutdown()
         removeItemObservers()
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        interruptionObserver = nil
         if let timeObserver { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
         timeControlObservation = nil
@@ -228,6 +279,7 @@ final class PlayerViewModel {
         player.pause()
         player.replaceCurrentItem(with: nil)
         // The file is no longer in use: delete it now if it was watched.
+        downloads?.setPlaying(nil)
         deleteWatchedDownloadIfNeeded(episodeID: episode.id)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
@@ -260,6 +312,31 @@ final class PlayerViewModel {
         player.allowsExternalPlayback = true
     }
 
+    /// Phone call, alarm, Siri: iOS stops the sound. Continue afterwards if the episode was running and iOS
+    /// says so (it doesn't if the user started other audio meanwhile).
+    private func audioInterrupted(_ type: AVAudioSession.InterruptionType?, shouldResume: Bool) {
+        guard !isShutdown else { return }
+        switch type {
+        case .began:
+            // The player may already be stopped when this arrives.
+            let wasRunning = player.timeControlStatus != .paused
+                || Date().timeIntervalSince(pausedBySystemAt) < 1.5
+            resumeAfterInterruption = wasRunning && !cast.isActive && state == .playing
+            if !cast.isActive { saveProgress() }
+        case .ended:
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if cast.isActive {
+                cast.restartKeepAlive()
+            } else if resumeAfterInterruption && shouldResume {
+                play()
+            }
+            resumeAfterInterruption = false
+            updateNowPlaying()
+        default:
+            break
+        }
+    }
+
     // MARK: Loading
 
     private func beginLoad(startAt: Double?, language: StreamLanguage?, excluding: Set<String>) {
@@ -290,7 +367,7 @@ final class PlayerViewModel {
         }
     }
 
-    /// Looks up built-in intro/outro times for the current episode (currently none; own times are merged in
+    /// Looks up built-in intro times for the current episode (currently none; own times are merged in
     /// `recomputeSkipTimes()`).
     private func loadSkipTimes(service: AniworldService, gen: Int) {
         skipTimesTask = Task { [weak self, series, episode] in
@@ -311,8 +388,11 @@ final class PlayerViewModel {
 
     private func runLoad(gen: Int, startAt: Double?, language: StreamLanguage?, excluding: Set<String>) async {
         guard let service, let library, let settings else { return }
-        // Downloaded episodes play from disk, no hoster resolution needed.
-        if let local = downloads?.localStream(for: episode) {
+        // Downloaded episodes play from disk, no hoster resolution needed – unless streaming was chosen or
+        // the episode goes to the TV and is an HLS package, which only AVPlayer can read.
+        let forCast = cast.isActive || pendingCastDevice != nil
+        if !prefersStreaming, let local = downloads?.localStream(for: episode),
+           !(forCast && Self.isPackage(local)) {
             guard gen == generation else { return }
             availableLanguages = []
             availableHosters = []
@@ -369,6 +449,25 @@ final class PlayerViewModel {
         }
     }
 
+    // MARK: Download or stream
+
+    /// The current episode is downloaded and its file is available.
+    var hasDownload: Bool { downloads?.localURL(for: episode) != nil }
+
+    /// Switches the running episode between its download and the online stream; the position is kept.
+    func playFromDownload(_ useDownload: Bool) {
+        guard useDownload == !isOfflinePlayback else { return }
+        saveProgress()
+        prefersStreaming = !useDownload
+        triedHosters = []
+        autoFallbackUsed = false
+        beginLoad(startAt: resumePosition(), language: currentLanguage, excluding: [])
+    }
+
+    private static func isPackage(_ stream: ResolvedStream) -> Bool {
+        stream.url.isFileURL && stream.url.pathExtension.lowercased() == "movpkg"
+    }
+
     private static func uniqueNames(_ links: [HosterLink]) -> [String] {
         var seen = Set<String>()
         return links.map(\.name).filter { seen.insert($0).inserted }
@@ -398,7 +497,12 @@ final class PlayerViewModel {
         readyHandled = false
         pendingStart = start
         currentStream = stream
-        if cast.isActive { sendCurrentStreamToCast(start: start) }
+        if cast.isActive {
+            sendCurrentStreamToCast(start: start)
+        } else if let device = pendingCastDevice {
+            beginCast(to: device, stream: stream, start: start)
+        }
+        pendingCastDevice = nil
         currentHoster = stream.hoster
         currentLanguage = language
         position = start
@@ -535,6 +639,12 @@ final class PlayerViewModel {
     private func handlePlaybackFailure(message: String?, gen: Int) {
         guard gen == generation, !isShutdown else { return }
         let resume = readyForSaving ? currentSeconds() : pendingStart
+        if isOfflinePlayback, !prefersStreaming, network?.isOnline != false {
+            // Damaged download: continue with the online stream instead of stopping.
+            prefersStreaming = true
+            beginLoad(startAt: resume, language: currentLanguage, excluding: [])
+            return
+        }
         if !autoFallbackUsed, let hoster = currentHoster {
             autoFallbackUsed = true
             triedHosters.insert(hoster)
@@ -563,9 +673,13 @@ final class PlayerViewModel {
     private func timeControlChanged(status: AVPlayer.TimeControlStatus) {
         guard !isShutdown else { return }
         let paused = status == .paused
+        if !paused { pausedByUser = false }
         if !isScrubbing && !cast.isActive {
             isPaused = paused
-            if paused { saveProgress() }
+            if paused {
+                if !pausedByUser { pausedBySystemAt = Date() }
+                saveProgress()
+            }
         }
         updateBuffering()
         updateNowPlaying()
@@ -645,22 +759,14 @@ final class PlayerViewModel {
         }
         if activeSkipSegment != active { activeSkipSegment = active }
         if let active {
-            let wantsNextOnOutro = active.skipType.isEnding && settings?.autoNextOnOutro == true
-                && settings?.autoplayNext == true && hasNext
-            let shouldAuto = (active.skipType.isOpening && settings?.autoSkipIntro == true)
-                || (active.skipType.isEnding && settings?.autoSkipEnding == true)
-                || wantsNextOnOutro
+            let shouldAuto = active.skipType.isOpening && settings?.autoSkipIntro == true
             if shouldAuto && !autoSkippedIds.contains(active.skipId) {
                 autoSkippedIds.insert(active.skipId)
                 skippedSegmentIds.insert(active.skipId)
                 activeSkipSegment = nil
                 recorder?.noteSkipped(seconds: skippedAmount(to: active.interval.endTime, from: currentPos))
-                notifyCastSkip(to: active.interval.endTime, ending: active.skipType.isEnding)
-                if wantsNextOnOutro {
-                    if countdown == nil { startCountdown() }
-                } else {
-                    seek(to: active.interval.endTime)
-                }
+                notifyCastSkip(to: active.interval.endTime)
+                seek(to: active.interval.endTime)
             }
         }
         updateSkipPill(position: currentPos, active: activeSkipSegment)
@@ -671,14 +777,17 @@ final class PlayerViewModel {
 
     private func updateNowPlaying() {
         guard !isShutdown, let nowPlaying else { return }
-        let subtitle = episode.title.isEmpty ? episode.code : "\(episode.code) – \(episode.title)"
+        var subtitle = episode.title.isEmpty ? episode.code : "\(episode.code) – \(episode.title)"
         // While casting, the lock screen / Control Center / AirPods follow the TV, not the paused local player.
         let casting = cast.isActive
-        let playing = casting ? (!cast.isPaused && cast.phase == .active) : player.timeControlStatus != .paused
+        if casting { subtitle = "Auf \(cast.deviceName) · \(subtitle)" }
+        let playing = casting ? !cast.isPaused : player.timeControlStatus != .paused
+        // The time stands still while loading, but the button stays on "pause".
+        let advancing = casting ? !cast.isBuffering : player.timeControlStatus == .playing
         nowPlaying.update(title: series.title, subtitle: subtitle, duration: duration,
                           elapsed: casting ? cast.position : position, rate: casting ? 1 : playbackRate,
-                          isPlaying: playing,
-                          hasNext: hasNext, coverURL: series.coverURL)
+                          isPlaying: playing, isAdvancing: advancing, hasNext: hasNext,
+                          covers: [OfflineCoverStore.shared.fileURL(for: series.slug), series.coverURL].compactMap { $0 })
     }
 
     // MARK: Progress
@@ -698,15 +807,14 @@ final class PlayerViewModel {
         library.updateProgress(series: series, episode: episode, language: currentLanguage,
                                position: min(pos, dur), duration: dur)
         // Only remembered here; a watched download is deleted when the user leaves the episode.
-        lastWatchedFraction = min(pos, dur) / dur
+        if EpisodeProgress.isFinished(position: min(pos, dur), duration: dur) { watchedThisSession = true }
     }
 
     /// Smart Downloads: deletes the download of the episode being left, if it was watched.
     /// Never called while the episode is playing.
     private func deleteWatchedDownloadIfNeeded(episodeID: String) {
-        guard settings?.autoDeleteWatchedDownloads == true,
-              lastWatchedFraction >= Self.watchedThreshold,
-              let downloads, downloads.state(for: episodeID) == .downloaded else { return }
+        guard watchedThisSession, let downloads, downloads.deletesWatched(seriesSlug: series.slug),
+              downloads.state(for: episodeID) == .downloaded else { return }
         downloads.delete(episodeID)
     }
 
@@ -723,6 +831,10 @@ final class PlayerViewModel {
             let ordered = fetched.sorted { $0.number < $1.number }
             seasonEpisodes = ordered
             coordinator.activeSession?.seasonEpisodes = ordered
+        }
+        // No connection: at least show the downloaded episodes of the season.
+        if seasonEpisodes.isEmpty, let stored = coordinator.downloadedEpisodes?(series.slug) {
+            seasonEpisodes = stored.filter { $0.season == episode.season }.sorted { $0.number < $1.number }
         }
         let result = await coordinator.nextEpisode(after: episode, in: series, seasonEpisodes: seasonEpisodes)
         guard key == episode.id, !isShutdown else { return }
@@ -744,19 +856,27 @@ final class PlayerViewModel {
                 self.countdown = remaining
             }
             self.countdown = nil
-            self.playNext()
+            self.playNext(finished: true)
         }
     }
+
+    /// "Ausblenden" on the "Als Nächstes" card; the countdown after the end still comes.
+    func hideNextUp() { nextUpHiddenFor = episode.id }
 
     func cancelCountdown() {
         countdownTask?.cancel()
         countdown = nil
     }
 
-    /// Loads the next episode in place (same screen, new item).
-    func playNext() {
+    /// Loads the next episode in place (same screen, new item). The current one counts as watched when it
+    /// ended (`finished`) or only its last part is left; skipping ahead early doesn't mark it.
+    func playNext(finished: Bool = false) {
         guard case let (next, episodes)? = nextInfo, let library else { return }
-        library.setWatched(true, episode: episode, series: series)
+        let nearEnd = duration > 0 && (position / duration >= 0.75 || duration - position < 240)
+        if finished || nearEnd {
+            library.setWatched(true, episode: episode, series: series)
+            watchedThisSession = true
+        }
         switchEpisode(to: next, episodes: episodes, startAt: 0)
     }
 
@@ -784,8 +904,10 @@ final class PlayerViewModel {
         countdownTask?.cancel()
         countdown = nil
         saveProgress()
-        deleteWatchedDownloadIfNeeded(episodeID: episode.id)
-        lastWatchedFraction = 0
+        let previousID = episode.id
+        downloads?.setPlaying(next.id)
+        deleteWatchedDownloadIfNeeded(episodeID: previousID)
+        watchedThisSession = false
 
         episode = next
         seasonEpisodes = episodes
@@ -794,6 +916,7 @@ final class PlayerViewModel {
         triedHosters = []
         autoFallbackUsed = false
         hasAutoPromptedVerification = false
+        prefersStreaming = false
         verificationRequest = nil
         isVerificationRequired = false
         position = 0
@@ -812,29 +935,18 @@ final class PlayerViewModel {
         settings?.enableSkipDetection == true && skipTimes.contains { $0.skipType.isOpening }
     }
 
-    /// Merges custom and database times: custom intro/outro replace the database ones of the same kind.
+    /// Merges custom and database times: a custom intro replaces the one from the database. Outros are not
+    /// skipped, the card for the next episode covers them.
     private func recomputeSkipTimes() {
         guard let library else { skipTimes = databaseSkipTimes; return }
         let custom = library.customSkip(seriesSlug: series.slug, season: episode.season, episode: episode.number)
         customSkip = custom
-        var result = databaseSkipTimes
-        if let custom {
-            if custom.hasIntro {
-                result.removeAll { $0.skipType.isOpening }
-            }
-            if custom.hasOutro {
-                result.removeAll { $0.skipType.isEnding }
-            }
-            if custom.hasIntro, let s = custom.introStart, let e = custom.introEnd {
-                result.append(SkipTime(skipId: "custom-op", skipType: .op,
-                                       interval: SkipInterval(startTime: s, endTime: e),
-                                       episodeLength: duration))
-            }
-            if custom.hasOutro, let s = custom.outroStart, let e = custom.outroEnd {
-                result.append(SkipTime(skipId: "custom-ed", skipType: .ed,
-                                       interval: SkipInterval(startTime: s, endTime: e),
-                                       episodeLength: duration))
-            }
+        var result = databaseSkipTimes.filter { !$0.skipType.isEnding }
+        if let custom, custom.hasIntro, let s = custom.introStart, let e = custom.introEnd {
+            result.removeAll { $0.skipType.isOpening }
+            result.append(SkipTime(skipId: "custom-op", skipType: .op,
+                                   interval: SkipInterval(startTime: s, endTime: e),
+                                   episodeLength: duration))
         }
         result.sort { $0.interval.startTime < $1.interval.startTime }
         skipTimes = result
@@ -846,7 +958,7 @@ final class PlayerViewModel {
               introPromptHandledFor != episode.id,
               settings?.enableSkipDetection == true,
               library?.isSkipPromptMuted(seriesSlug: series.slug) == false,
-              !hasKnownIntro, position < 300 else { return }
+              ownIntroLength == nil, !hasKnownIntro, position < 300 else { return }
         introPromptHandledFor = episode.id
         noIntroPromptVisible = true
     }
@@ -861,8 +973,7 @@ final class PlayerViewModel {
     }
 
     /// Saves user-defined times. `wholeSeason` stores them for the entire season.
-    func saveCustomSkip(wholeSeason: Bool, introStart: Double?, introEnd: Double?,
-                        outroStart: Double?, outroEnd: Double?) {
+    func saveCustomSkip(wholeSeason: Bool, introStart: Double?, introEnd: Double?) {
         guard let library else { return }
         if wholeSeason {
             // A season-wide entry must not stay hidden behind an older single-episode entry.
@@ -872,11 +983,9 @@ final class PlayerViewModel {
         let entry = CustomSkip(seriesSlug: series.slug, season: episode.season,
                                episode: wholeSeason ? nil : episode.number,
                                introStart: introStart, introEnd: introEnd,
-                               outroStart: outroStart, outroEnd: outroEnd,
                                updatedAt: Date())
         library.setCustomSkip(entry)
         autoSkippedIds.insert("custom-op")
-        autoSkippedIds.insert("custom-ed")
         noIntroPromptVisible = false
         introPromptHandledFor = episode.id
         recomputeSkipTimes()
@@ -890,13 +999,10 @@ final class PlayerViewModel {
     }
 
     /// Times shown as defaults in the editor: custom entry, else the database intro.
-    var editorDefaults: (introStart: Double?, introEnd: Double?, outroStart: Double?, outroEnd: Double?) {
-        if let custom = customSkip {
-            return (custom.introStart, custom.introEnd, custom.outroStart, custom.outroEnd)
-        }
+    var editorDefaults: (introStart: Double?, introEnd: Double?) {
+        if let custom = customSkip { return (custom.introStart, custom.introEnd) }
         let op = skipTimes.first { $0.skipType.isOpening }
-        let ed = skipTimes.first { $0.skipType.isEnding }
-        return (op?.interval.startTime, op?.interval.endTime, ed?.interval.startTime, ed?.interval.endTime)
+        return (op?.interval.startTime, op?.interval.endTime)
     }
 
     /// Recomputes the pill; only assigns on change so observers are not invalidated every tick.
@@ -905,11 +1011,12 @@ final class PlayerViewModel {
         if skipInFlight || countdown != nil {
             pill = nil
         } else if let active {
-            pill = SkipPill(title: active.skipType.buttonTitle, segmentId: active.skipId,
-                            isEnding: active.skipType.isEnding)
-        } else if !fixedIntroSkipUsed && !hasKnownIntro && pos < 240
+            pill = SkipPill(title: active.skipType.buttonTitle, segmentId: active.skipId)
+        } else if settings?.enableSkipDetection == true && !fixedIntroSkipUsed && !hasKnownIntro
+                    // With an own length the intro may come late: the pill then stays with the controls.
+                    && (pos < 240 || (ownIntroLength != nil && controlsVisible))
                     && duration > Double(introSkipSeconds) + 120 {
-            pill = SkipPill(title: "Intro überspringen", segmentId: nil, isEnding: false)
+            pill = SkipPill(title: "Intro überspringen", segmentId: nil)
         }
         if pill != skipPill { skipPill = pill }
     }
@@ -925,15 +1032,9 @@ final class PlayerViewModel {
             let target = activeSkipSegment?.skipId == id ? activeSkipSegment?.interval.endTime : nil
             if let target {
                 recorder?.noteSkipped(seconds: skippedAmount(to: target, from: currentSeconds()))
-                notifyCastSkip(to: target, ending: pill.isEnding)
+                notifyCastSkip(to: target)
             }
             activeSkipSegment = nil
-            if pill.isEnding && settings?.autoplayNext == true && hasNext {
-                // Outro skip goes straight to the next episode (countdown card).
-                skipInFlight = false
-                if countdown == nil { startCountdown() }
-                return
-            }
             if let target {
                 seek(to: target) { [weak self] in self?.skipInFlight = false }
                 return
@@ -942,21 +1043,21 @@ final class PlayerViewModel {
         } else {
             fixedIntroSkipUsed = true
             recorder?.noteSkipped(seconds: Double(introSkipSeconds))
-            notifyCastSkip(to: currentSeconds() + Double(introSkipSeconds), ending: false)
+            notifyCastSkip(to: currentSeconds() + Double(introSkipSeconds))
             seek(to: currentSeconds() + Double(introSkipSeconds)) { [weak self] in self?.skipInFlight = false }
         }
     }
 
     func skipIntro() {
         recorder?.noteSkipped(seconds: Double(introSkipSeconds))
-        notifyCastSkip(to: currentSeconds() + Double(introSkipSeconds), ending: false)
+        notifyCastSkip(to: currentSeconds() + Double(introSkipSeconds))
         seek(to: currentSeconds() + Double(introSkipSeconds))
     }
 
     /// Shows a short "skipped" hint on the TV (only our own web receiver understands it).
-    private func notifyCastSkip(to target: Double, ending: Bool) {
+    private func notifyCastSkip(to target: Double) {
         guard cast.isActive else { return }
-        cast.sendSkip(to: target, label: ending ? "Outro übersprungen" : "Intro übersprungen")
+        cast.sendSkip(to: target, label: "Intro übersprungen")
     }
 
     /// A few seconds before the end: tells the TV which episode comes next.
@@ -1034,6 +1135,7 @@ final class PlayerViewModel {
         position = target
         if cast.isActive {
             cast.seek(to: target)
+            updateNowPlaying()
             completion?()
             return
         }
@@ -1084,6 +1186,7 @@ final class PlayerViewModel {
             updateNowPlaying()
             return
         }
+        pausedByUser = false
         player.defaultRate = playbackRate
         player.play()
     }
@@ -1095,6 +1198,8 @@ final class PlayerViewModel {
             updateNowPlaying()
             return
         }
+        pausedByUser = true
+        resumeAfterInterruption = false
         player.pause()
     }
 
@@ -1110,10 +1215,20 @@ final class PlayerViewModel {
 
     func startCasting(to device: CastDiscovery.Device) {
         guard let stream = currentStream, !isShutdown else { return }
-        let start = currentSeconds()
+        let start = resumePosition()
         player.pause()
         if pip.isActive { pip.stop() }
-        castStatusCount = 0
+        if Self.isPackage(stream) {
+            // Load the episode online first; `attach` then starts the TV at the same position.
+            saveProgress()
+            pendingCastDevice = device
+            beginLoad(startAt: start, language: currentLanguage, excluding: [])
+            return
+        }
+        beginCast(to: device, stream: stream, start: start)
+    }
+
+    private func beginCast(to device: CastDiscovery.Device, stream: ResolvedStream, start: Double) {
         cast.begin(device: device, stream: stream, title: series.title, subtitle: castSubtitle,
                    imageURL: series.coverURL, startTime: start,
                    receiverAppID: settings?.castReceiverAppID ?? "")
@@ -1130,7 +1245,6 @@ final class PlayerViewModel {
 
     private func sendCurrentStreamToCast(start: Double) {
         guard let stream = currentStream else { return }
-        castStatusCount = 0
         cast.load(stream: stream, title: series.title, subtitle: castSubtitle, imageURL: series.coverURL,
                   startTime: start)
     }
@@ -1143,8 +1257,7 @@ final class PlayerViewModel {
         isPaused = cast.isPaused
         // Skip pill, recorder, progress saving and next-up hint run through the shared tick.
         tick(.zero, fromCast: true)
-        castStatusCount += 1
-        if castStatusCount % 2 == 0 { updateNowPlaying() }
+        updateNowPlaying()
     }
 
     private func castDidFinish() {
@@ -1153,7 +1266,7 @@ final class PlayerViewModel {
         saveProgress(atEnd: true)
         recorder?.markEnded()
         if settings?.autoplayNext == true && nextInfo != nil {
-            playNext()
+            playNext(finished: true)
         }
     }
 
@@ -1188,7 +1301,8 @@ final class PlayerViewModel {
         guard !isScrubbing else { return }
         scrubWasPlaying = player.timeControlStatus != .paused
         isScrubbing = true
-        player.pause()
+        // While casting only the TV jumps, once the finger is lifted.
+        if !cast.isActive { player.pause() }
     }
 
     /// Updates the displayed position; real seeks are throttled with a tolerance.
@@ -1196,6 +1310,7 @@ final class PlayerViewModel {
         if !isScrubbing { beginScrubbing() }
         let target = clamped(seconds)
         position = target
+        guard !cast.isActive else { return }
         let now = Date()
         guard now.timeIntervalSince(lastScrubSeek) >= 0.15 else { return }
         lastScrubSeek = now
@@ -1212,6 +1327,7 @@ final class PlayerViewModel {
         if cast.isActive {
             isScrubbing = false
             cast.seek(to: target)
+            updateNowPlaying()
             return
         }
         resetProgressTracking()
@@ -1251,6 +1367,8 @@ final class PlayerViewModel {
     }
 
     func retry() {
+        // Links of the hosters expire: load the list again.
+        hosters = []
         triedHosters = []
         autoFallbackUsed = false
         beginLoad(startAt: resumePosition(), language: currentLanguage, excluding: [])

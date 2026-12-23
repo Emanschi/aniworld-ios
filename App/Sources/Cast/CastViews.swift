@@ -123,6 +123,7 @@ struct CastRemoteView: View {
     let vm: PlayerViewModel
 
     @State private var volumeBase: Double?
+    @State private var dragOrigin: CGPoint?
     @State private var flashText: String?
     @State private var flashToken = 0
 
@@ -193,7 +194,7 @@ struct CastRemoteView: View {
     // MARK: Pieces
 
     private func cover(height: CGFloat) -> some View {
-        CoverImage(url: vm.series.coverURL, title: vm.series.title, cornerRadius: 18)
+        SeriesCover(series: vm.series, cornerRadius: 18)
             .frame(height: max(height, 120))
             .cardShadow()
             .allowsHitTesting(false)
@@ -352,6 +353,14 @@ struct CastRemoteView: View {
     private func swipeGesture(height: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 28)
             .onChanged { value in
+                // A cancelled drag (system gesture) reports no end: start fresh with every new one.
+                if dragOrigin != value.startLocation {
+                    dragOrigin = value.startLocation
+                    volumeBase = nil
+                }
+                // The edges belong to Control Center, notifications and the home gesture.
+                let edge = PlayerGestureLayer.systemEdge
+                guard value.startLocation.y > edge, value.startLocation.y < height - edge else { return }
                 let dx = value.translation.width
                 let dy = value.translation.height
                 guard abs(dy) > abs(dx) || volumeBase != nil else { return }
