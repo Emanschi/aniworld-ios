@@ -27,10 +27,22 @@ struct RootView: View {
     @AppStorage(TutorialGate.replayKey) private var replayTutorial = false
     @Environment(\.openURL) private var openURL
 
+    /// Split into steps: as one long chain the type checker of the release build (Xcode 26) gives up.
     var body: some View {
-        @Bindable var playback = playback
-        @Bindable var sync = sync
-        @Bindable var watcher = watcher
+        withDeferredEvents
+            // Startet die Wiedergabe, verschwinden Serien-/Statistik-Sheet, sonst liefe der Player dahinter.
+            .onChange(of: playback.activeSession?.id) { _, newID in
+                if newID != nil {
+                    watcher.pendingOpenSeries = nil
+                    showStats = false
+                }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .active { Task { await updates.check() } }
+            }
+    }
+
+    private var tabs: some View {
         TabView {
             HomeView()
                 .tabItem { Label("Start", systemImage: "house.fill") }
@@ -57,166 +69,186 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: playback.isMinimized)
-        .fullScreenCover(isPresented: Binding<Bool>(
-            get: { tutorialSteps != nil },
-            set: { shown in if !shown { tutorialSteps = nil } }
-        ), onDismiss: { processDeferred() }) {
-            TutorialView(steps: tutorialSteps ?? [], isFirstTime: tutorialIsFirstTime) {
-                TutorialGate.finish()
-                tutorialSteps = nil
+    }
+
+    private var withSetupSheets: some View {
+        @Bindable var sync = sync
+        return tabs
+            .fullScreenCover(isPresented: Binding<Bool>(
+                get: { tutorialSteps != nil },
+                set: { shown in if !shown { tutorialSteps = nil } }
+            ), onDismiss: { processDeferred() }) {
+                TutorialView(steps: tutorialSteps ?? [], isFirstTime: tutorialIsFirstTime) {
+                    TutorialGate.finish()
+                    tutorialSteps = nil
+                }
             }
-        }
-        .sheet(isPresented: $sync.showOnboarding, onDismiss: {
-            if !sync.isConfigured { sync.skipOnboarding() }
-        }) {
-            SyncOnboardingView()
-        }
-        .sheet(isPresented: Binding<Bool>(
-            // One-time, skippable prompt; waits until no other sheet, alert or the player is up.
-            get: { downloads.showFolderPrompt && didCheckPatchNotes
-                && !isBlockingPresentation && pendingPatchNotes == nil
-                && !updates.shouldShowPopup && !showStats },
-            set: { shown in if !shown { downloads.dismissFolderPrompt() } }
-        )) {
-            DownloadFolderPromptView()
-        }
-        .sheet(item: conflictBinding) { (info: SyncConflictInfo) in
-            SyncConflictSheet(info: info)
-        }
-        .alert(
-            "Update verfügbar",
-            isPresented: Binding<Bool>(
-                // Only when no other sheet (sync setup, patch notes) or the player is on screen.
-                get: { updates.shouldShowPopup && playback.activeSession == nil && tutorialSteps == nil
-                    && patchNotes == nil && !sync.showOnboarding
-                    && !showAccountNotice && !showAccountLogin },
-                set: { shown in if !shown { updates.postpone() } }
-            ),
-            presenting: updates.availableUpdate
-        ) { (update: AppUpdate) in
-            Button("Zum Release") {
-                updates.postpone()
-                openURL(update.url)
+            .sheet(isPresented: $sync.showOnboarding, onDismiss: {
+                if !sync.isConfigured { sync.skipOnboarding() }
+            }) {
+                SyncOnboardingView()
             }
-            Button("Später aktualisieren", role: .cancel) {
-                updates.postpone()
+            .sheet(isPresented: Binding<Bool>(
+                // One-time, skippable prompt; waits until no other sheet, alert or the player is up.
+                get: { downloads.showFolderPrompt && didCheckPatchNotes
+                    && !isBlockingPresentation && pendingPatchNotes == nil
+                    && !updates.shouldShowPopup && !showStats },
+                set: { shown in if !shown { downloads.dismissFolderPrompt() } }
+            )) {
+                DownloadFolderPromptView()
             }
-        } message: { (update: AppUpdate) in
-            Text("AniWorld \(update.version) ist verfügbar (installiert: \(AppVersion.version)). Auf der Release-Seite findest du die IPA und die Anleitung zum Installieren.")
-        }
-        .alert("Hinweis", isPresented: Binding<Bool>(
-            get: { downloads.notice != nil || playback.notice != nil },
-            set: { shown in if !shown { downloads.notice = nil; playback.notice = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(downloads.notice ?? playback.notice ?? "")
-        }
-        .onChange(of: settings.autoDeleteWatchedDownloads) { _, on in
-            if on { downloads.removeWatched() }
-        }
-        .alert(
-            "Bibliothek beschädigt",
-            isPresented: Binding<Bool>(
-                get: { library.isDamaged && didCheckPatchNotes && !isBlockingPresentation
-                    && pendingPatchNotes == nil && !updates.shouldShowPopup },
-                set: { shown in if !shown { library.acknowledgeDamage() } })
-        ) {
-            if sync.lastBackupAt != nil {
-                Button("Sicherung wiederherstellen") {
-                    sync.recoverFromBackup()
+            .sheet(item: conflictBinding) { (info: SyncConflictInfo) in
+                SyncConflictSheet(info: info)
+            }
+    }
+
+    private var withUpdateAlert: some View {
+        withSetupSheets
+            .alert(
+                "Update verfügbar",
+                isPresented: Binding<Bool>(
+                    // Only when no other sheet (sync setup, patch notes) or the player is on screen.
+                    get: { updates.shouldShowPopup && playback.activeSession == nil && tutorialSteps == nil
+                        && patchNotes == nil && !sync.showOnboarding
+                        && !showAccountNotice && !showAccountLogin },
+                    set: { shown in if !shown { updates.postpone() } }
+                ),
+                presenting: updates.availableUpdate
+            ) { (update: AppUpdate) in
+                Button("Zum Release") {
+                    updates.postpone()
+                    openURL(update.url)
+                }
+                Button("Später aktualisieren", role: .cancel) {
+                    updates.postpone()
+                }
+            } message: { (update: AppUpdate) in
+                Text("AniWorld \(update.version) ist verfügbar (installiert: \(AppVersion.version)). Auf der Release-Seite findest du die IPA und die Anleitung zum Installieren.")
+            }
+    }
+
+    private var withAlerts: some View {
+        withUpdateAlert
+            .alert("Hinweis", isPresented: Binding<Bool>(
+                get: { downloads.notice != nil || playback.notice != nil },
+                set: { shown in if !shown { downloads.notice = nil; playback.notice = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(downloads.notice ?? playback.notice ?? "")
+            }
+            .onChange(of: settings.autoDeleteWatchedDownloads) { _, on in
+                if on { downloads.removeWatched() }
+            }
+            .alert(
+                "Bibliothek beschädigt",
+                isPresented: Binding<Bool>(
+                    get: { library.isDamaged && didCheckPatchNotes && !isBlockingPresentation
+                        && pendingPatchNotes == nil && !updates.shouldShowPopup },
+                    set: { shown in if !shown { library.acknowledgeDamage() } })
+            ) {
+                if sync.lastBackupAt != nil {
+                    Button("Sicherung wiederherstellen") {
+                        sync.recoverFromBackup()
+                        library.acknowledgeDamage()
+                    }
+                }
+                Button(sync.lastBackupAt == nil ? "OK" : "Ohne Sicherung weiter", role: .cancel) {
                     library.acknowledgeDamage()
                 }
+            } message: {
+                Text(damageMessage)
             }
-            Button(sync.lastBackupAt == nil ? "OK" : "Ohne Sicherung weiter", role: .cancel) {
-                library.acknowledgeDamage()
+    }
+
+    private var withNoticeSheets: some View {
+        withAlerts
+            .sheet(item: $patchNotes) { (payload: PatchNotesPayload) in
+                PatchNotesSheet(entries: payload.entries)
             }
-        } message: {
-            Text(damageMessage)
-        }
-        .sheet(item: $patchNotes) { (payload: PatchNotesPayload) in
-            PatchNotesSheet(entries: payload.entries)
-        }
-        .sheet(isPresented: $showAccountNotice, onDismiss: {
-            accountNoticeSeen = true
-            if pendingLoginFromNotice {
-                pendingLoginFromNotice = false
-                showAccountLogin = true
-            } else {
-                processDeferred()
-            }
-        }) {
-            AccountRecommendationSheet(
-                onSignIn: {
-                    pendingLoginFromNotice = true
-                    accountNoticeSeen = true
-                    showAccountNotice = false
-                },
-                onDismiss: {
-                    accountNoticeSeen = true
-                    showAccountNotice = false
+            .sheet(isPresented: $showAccountNotice, onDismiss: {
+                accountNoticeSeen = true
+                if pendingLoginFromNotice {
+                    pendingLoginFromNotice = false
+                    showAccountLogin = true
+                } else {
+                    processDeferred()
                 }
-            )
-        }
-        .sheet(isPresented: $showAccountLogin, onDismiss: {
-            processDeferred()
-        }) {
-            AniworldLoginSheet()
-        }
-        .sheet(item: $watcher.pendingOpenSeries) { (series: SeriesSummary) in
-            NavigationStack {
-                SeriesDetailView(series: series)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Schließen") { watcher.pendingOpenSeries = nil }
-                        }
+            }) {
+                AccountRecommendationSheet(
+                    onSignIn: {
+                        pendingLoginFromNotice = true
+                        accountNoticeSeen = true
+                        showAccountNotice = false
+                    },
+                    onDismiss: {
+                        accountNoticeSeen = true
+                        showAccountNotice = false
                     }
+                )
             }
-        }
-        .sheet(isPresented: $showStats) {
-            NavigationStack {
-                StatsView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Schließen") { showStats = false }
+            .sheet(isPresented: $showAccountLogin, onDismiss: {
+                processDeferred()
+            }) {
+                AniworldLoginSheet()
+            }
+    }
+
+    private var withContentSheets: some View {
+        @Bindable var watcher = watcher
+        return withNoticeSheets
+            .sheet(item: $watcher.pendingOpenSeries) { (series: SeriesSummary) in
+                NavigationStack {
+                    SeriesDetailView(series: series)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Schließen") { watcher.pendingOpenSeries = nil }
+                            }
                         }
-                    }
+                }
             }
-        }
-        .onOpenURL { handleWidgetURL($0) }
-        .onChange(of: watcher.tappedSeries, initial: true) { _, _ in openTappedSeries() }
-        .task {
-            sync.start()
-            if !didCheckPatchNotes {
-                didCheckPatchNotes = true
-                pendingPatchNotes = PatchNotesStore.consumePendingNotes()
-                presentPatchNotesIfPossible()
-                presentAccountNoticeIfPossible()
-                presentTutorialIfPossible()
+            .sheet(isPresented: $showStats) {
+                NavigationStack {
+                    StatsView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Schließen") { showStats = false }
+                            }
+                        }
+                }
             }
-            await updates.check()
-        }
-        .onChange(of: sync.showOnboarding) { _, _ in processDeferred() }
-        .onChange(of: sync.conflict == nil) { _, _ in processDeferred() }
-        .onChange(of: playback.activeSession == nil) { _, _ in processDeferred() }
-        .onChange(of: playback.isMinimized) { _, _ in processDeferred() }
-        .onChange(of: patchNotes == nil) { _, _ in processDeferred() }
-        .onChange(of: watcher.pendingOpenSeries == nil) { _, _ in processDeferred() }
-        .onChange(of: showStats) { _, _ in processDeferred() }
-        .onChange(of: downloads.showFolderPrompt) { _, _ in processDeferred() }
-        .onChange(of: updates.shouldShowPopup) { _, _ in processDeferred() }
-        .onChange(of: library.isDamaged) { _, _ in processDeferred() }
-        .onChange(of: replayTutorial) { _, _ in processDeferred() }
-        // Startet die Wiedergabe, verschwinden Serien-/Statistik-Sheet, sonst liefe der Player dahinter.
-        .onChange(of: playback.activeSession?.id) { _, newID in
-            if newID != nil {
-                watcher.pendingOpenSeries = nil
-                showStats = false
+    }
+
+    private var withStartup: some View {
+        withContentSheets
+            .onOpenURL { handleWidgetURL($0) }
+            .onChange(of: watcher.tappedSeries, initial: true) { _, _ in openTappedSeries() }
+            .task {
+                sync.start()
+                if !didCheckPatchNotes {
+                    didCheckPatchNotes = true
+                    pendingPatchNotes = PatchNotesStore.consumePendingNotes()
+                    presentPatchNotesIfPossible()
+                    presentAccountNoticeIfPossible()
+                    presentTutorialIfPossible()
+                }
+                await updates.check()
             }
-        }
-        .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active { Task { await updates.check() } }
-        }
+    }
+
+    private var withDeferredEvents: some View {
+        withStartup
+            .onChange(of: sync.showOnboarding) { _, _ in processDeferred() }
+            .onChange(of: sync.conflict == nil) { _, _ in processDeferred() }
+            .onChange(of: playback.activeSession == nil) { _, _ in processDeferred() }
+            .onChange(of: playback.isMinimized) { _, _ in processDeferred() }
+            .onChange(of: patchNotes == nil) { _, _ in processDeferred() }
+            .onChange(of: watcher.pendingOpenSeries == nil) { _, _ in processDeferred() }
+            .onChange(of: showStats) { _, _ in processDeferred() }
+            .onChange(of: downloads.showFolderPrompt) { _, _ in processDeferred() }
+            .onChange(of: updates.shouldShowPopup) { _, _ in processDeferred() }
+            .onChange(of: library.isDamaged) { _, _ in processDeferred() }
+            .onChange(of: replayTutorial) { _, _ in processDeferred() }
     }
 
     private var damageMessage: String {
