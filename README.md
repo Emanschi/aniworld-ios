@@ -69,14 +69,15 @@ https://github.com/Emanschi/aniworld-ios/releases/latest/download/altstore-sourc
 ```
 
 <details>
-<summary><b>Schritt für Schritt mit Impactor</b></summary>
+<summary><b>Schritt für Schritt mit iloader</b></summary>
 
-1. Auf der [Release-Seite von Impactor](https://github.com/claration/impactor/releases/latest) die Datei
-   für dein System laden: Windows `Impactor-windows-x86_64-setup.exe`, macOS `Impactor-macos-universal.dmg`,
-   Linux `Impactor-linux-x86_64.AppImage` (unter Linux muss zusätzlich `usbmuxd` laufen).
+1. Auf der [Release-Seite von iloader](https://github.com/nab138/iloader/releases/latest) die Datei
+   für dein System laden: Windows `iloader-windows-x64.exe` (dazu muss iTunes installiert sein), macOS
+   `iloader-darwin-universal.dmg`, Linux `iloader-linux-amd64.AppImage` (dazu muss `usbmuxd` laufen).
 2. `AniWorld.ipa` aus dem [neuesten Release](https://github.com/Emanschi/aniworld-ios/releases/latest) laden.
 3. iPhone per USB anschließen, entsperren und „Diesem Computer vertrauen“ bestätigen.
-4. Impactor öffnen, mit deiner Apple-ID anmelden (kostenlos reicht), die IPA ins Fenster ziehen, installieren.
+4. iloader öffnen, mit deiner Apple-ID anmelden (kostenlos reicht), eine eigene IPA importieren und
+   `AniWorld.ipa` auswählen.
 5. Beim ersten Mal noch Schritt 3 unten erledigen. Updates: einfach die neue IPA genauso installieren.
 
 </details>
