@@ -188,7 +188,7 @@
 
 - [x] **33. Intro-Dauer messen, Einstellungen im Sync, Erinnerung rückt nach**
   - Intro-Dauer: Start und Ende antippen, die Sekunden werden eingetragen.
-  - Sync: Optionales Feld `settings` in der Gerätedatei (`Schlüssel → {value, updatedAt}`, letzte Änderung gewinnt, `SettingsMerge.swift`). Neue Einstellungen in `SettingsStore.synced` eintragen. Die Android-App muss das Feld noch übernehmen.
+  - Sync: Optionales Feld `settings` in der Gerätedatei (`Schlüssel → {value, updatedAt}`, letzte Änderung gewinnt, `SettingsMerge.swift`). Neue Einstellungen in `SettingsStore.synced` eintragen. Android gleicht das Feld seit 0.2.0 ebenfalls ab.
   - Nicht im Sync, weil gerätebezogen: Anmeldung, Download-Ordner, Nachladen einzelner Serien.
   - Neuer Sideload: Die App erkennt das neue Ablaufdatum beim ersten Öffnen. Ohne Öffnen kommt die alte Erinnerung noch einmal.
 
@@ -198,7 +198,7 @@
   - Am 2026-12-23 vom Nutzer auf dem iPhone geprüft (nach iloader), ebenso der Streak aus Punkt 35.
 
 - [x] **35. Streak nur für wirklich geschaute Folgen**
-  - Eine Folge zählt ab 90 % Position, wenn mindestens 70 % (ohne übersprungenes Intro) wirklich gelaufen sind (`EpisodeWatchProgress.swift`). Jede Stelle zählt einmal, frühere Sitzungen der letzten 30 Tage zählen mit. Gilt auch für „beendete Folgen“ in der Statistik. Die Android-App sollte dieselbe Regel nehmen.
+  - Eine Folge zählt ab 90 % Position, wenn mindestens 70 % (ohne übersprungenes Intro) wirklich gelaufen sind (`EpisodeWatchProgress.swift`). Jede Stelle zählt einmal, frühere Sitzungen der letzten 30 Tage zählen mit. Gilt auch für „beendete Folgen“ in der Statistik. Android nutzt dieselbe Regel seit 0.2.0.
 
 - [ ] **36. Beobachten: Startseite leer, Suche mit Fehler 404 (offizielles 0.6.1, 2026-12-23)**
   - Trat mehrmals auf und verschwand von selbst: Dieselbe IPA lief kurz danach wieder, im Log des iPhones waren alle 31 Antworten 200. Es liegt also nicht am Build und nicht an SwiftSoup (trotzdem jetzt fest auf 2.15.1, damit Test und Release gleich sind).
@@ -208,6 +208,15 @@
 - [x] **37. „Fehler melden“ mit Bericht der App**
   - Letzte 100 Schritte und Fehler, höchstens 7 Tage, nur auf dem Gerät (`EventLog.swift`). Der Nutzer sieht den Bericht und schickt ihn selbst als GitHub-Issue ab. Bewusst kein automatisches Senden: Das bräuchte eine Zustimmung und einen Schlüssel in der App.
   - Neue Schritte mit `EventLog.shared.add("…")` eintragen. Der Text ist ein `StaticString`, damit keine Titel oder Suchbegriffe hineinkommen.
+
+- [ ] **38. Sync zwischen iPhone/iPad und Android**
+  - Stand: Android 0.2.0 gleicht über WebDAV (z. B. Nextcloud), einen Ordner oder eine Datei ab und schreibt dasselbe Format wie iOS (`.aniworld-sync/devices/<deviceID>.json`, Schema 1). iOS kann nur einen Ordner wählen, gedacht für iCloud Drive. Es fehlt also der gemeinsame Speicher, nicht das Format.
+  - WebDAV in iOS: Adresse, Benutzername, App-Passwort und Ordner eingeben, Verbindung prüfen, Nextcloud-Adresse selbst finden. Vorlage ist `WebDavStore.kt` im Android-Repo. Nur https, Weiterleitungen nicht folgen, Passwort nur im Schlüsselbund, nie im Sync und nie in „Fehler melden“.
+  - Dafür `LibrarySyncService` vom Ordner lösen: ein Protokoll für Lesen und Schreiben, dahinter Ordner oder WebDAV.
+  - Sicherung als Datei exportieren und importieren, im selben Format wie Android. Hilft ohne eigenen Speicher, beim Umzug auf ein neues Gerät und vor einer Neuinstallation.
+  - iOS liest strenger als Android: Ein unlesbarer Eintrag, z. B. in den Favoriten, verwirft die ganze Datei des anderen Geräts ohne Meldung. Einzelne Einträge überspringen (`lossyArray`/`lossyDictionary`) und unlesbare Dateien anzeigen.
+  - Texte anpassen, die nur iCloud nennen: Einrichtung, Einstellungen, Rückfrage bei unterschiedlichen Ständen, README.
+  - Tests: bereinigte Beispieldateien von iOS und Android in beiden Apps einlesen, WebDAV gegen einen Testserver. Danach auf echten Geräten in beide Richtungen prüfen: Favoriten, Fortschritt, Löschen, Einstellungen, Statistik.
 
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
