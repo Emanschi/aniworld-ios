@@ -218,9 +218,9 @@
   - Gebaut: nach dieser Folge oder 15/30/45/60 Minuten, eigene Standardzeit in den Einstellungen (wird synchronisiert, startet nie von selbst), zählt nur laufende Wiedergabe, blendet am Ende aus (`SleepTimer.swift`), auch beim Casten.
   - Noch auf dem Gerät prüfen: gesperrter Bildschirm, Bild-in-Bild, Chromecast.
 
-- [ ] **40. Ankündigungen ohne App-Update**
+- [x] **40. Ankündigungen ohne App-Update**
   - Gebaut: offene Issues von Emanschi mit dem Label `announcement` erscheinen einmal in der App, Ablauf in CONTRIBUTING-AGENTS.md. Android kann dieselbe Quelle lesen.
-  - Label ist angelegt, Test-Ankündigung (Issue 44) erscheint im Simulator. Noch offen: auf dem Gerät prüfen, danach Issue 44 schließen.
+  - Mit einer Test-Ankündigung (Issue 44, wieder geschlossen) auf dem iPhone geprüft.
 
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
@@ -237,4 +237,4 @@
 
 ## Version 0.7.0
 
-> Gebaut, Prüfung auf echten Geräten offen: Punkte 38–40.
+> Vom Nutzer freigegeben. Auf dem iPhone geprüft: Punkt 40. Nach dem Release noch auf echten Geräten ansehen: 38 und 39.
