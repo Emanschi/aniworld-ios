@@ -4,13 +4,13 @@
     "date": "2027-01-01",
     "highlights": [
       "Synchronisieren geht jetzt auch mit der Android-App.",
-      "Schlaf-Timer: Die Wiedergabe stoppt nach einer Folge oder nach 15 bis 60 Minuten.",
+      "Schlaf-Timer: Die Wiedergabe stoppt nach der Folge oder nach einer festen Zeit.",
       "Wichtige Ankündigungen erscheinen direkt in der App."
     ],
     "notes": [
       "Neu: Favoriten, Verlauf, Fortschritt, Statistik und Einstellungen gleichen sich jetzt auch zwischen iPhone, iPad und Android ab. Du brauchst dafür einen eigenen Online-Speicher mit WebDAV, zum Beispiel Nextcloud. iCloud Drive geht weiterhin. Einrichten kannst du es unter Einstellungen → Synchronisierung.",
       "Neu: Du kannst deine Daten in einer Datei speichern und auf einem anderen Gerät übernehmen, auch auf Android und ganz ohne gemeinsamen Speicher.",
-      "Neu: Schlaf-Timer im Player unter „Optionen“. Er stoppt nach dieser Folge oder nach 15, 30, 45 oder 60 Minuten und blendet den Ton am Ende sanft aus. Beim Streamen auf den Fernseher findest du ihn oben rechts.",
+      "Neu: Schlaf-Timer im Player unter „Optionen“ (•••). Er stoppt nach dieser Folge oder nach einer festen Zeit und blendet den Ton am Ende sanft aus. Deine Standardzeit von 5 Minuten bis 3 Stunden wählst du unter Einstellungen → Wiedergabe & Intro. Beim Streamen auf den Fernseher findest du ihn oben rechts.",
       "Neu: Bei Störungen oder wichtigen Neuigkeiten zeigt dir die App eine Ankündigung, ohne dass du sie aktualisieren musst. Nachlesen kannst du sie unter Einstellungen → Updates & Neuigkeiten.",
       "Beim Synchronisieren kostet ein einzelner unlesbarer Eintrag nicht mehr alle Daten des anderen Geräts. Die App sagt dir jetzt auch, wenn die Daten eines Geräts gar nicht lesbar sind."
     ]

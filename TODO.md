@@ -215,12 +215,12 @@
   - Noch auf echten Geräten prüfen: WebDAV mit einer echten Nextcloud, Datei zwischen iPhone und Android in beide Richtungen, iCloud-Ordner weiterhin.
 
 - [ ] **39. Schlaf-Timer im Player**
-  - Gebaut: nach dieser Folge oder 15/30/45/60 Minuten, zählt nur laufende Wiedergabe, blendet am Ende aus (`SleepTimer.swift`), auch beim Casten.
+  - Gebaut: nach dieser Folge oder 15/30/45/60 Minuten, eigene Standardzeit in den Einstellungen (wird synchronisiert, startet nie von selbst), zählt nur laufende Wiedergabe, blendet am Ende aus (`SleepTimer.swift`), auch beim Casten.
   - Noch auf dem Gerät prüfen: gesperrter Bildschirm, Bild-in-Bild, Chromecast.
 
 - [ ] **40. Ankündigungen ohne App-Update**
   - Gebaut: offene Issues von Emanschi mit dem Label `announcement` erscheinen einmal in der App, Ablauf in CONTRIBUTING-AGENTS.md. Android kann dieselbe Quelle lesen.
-  - Noch offen: Label im Repo anlegen, mit einer echten Ankündigung auf dem Gerät prüfen.
+  - Label ist angelegt, Test-Ankündigung (Issue 44) erscheint im Simulator. Noch offen: auf dem Gerät prüfen, danach Issue 44 schließen.
 
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.

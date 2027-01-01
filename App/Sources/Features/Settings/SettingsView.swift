@@ -277,6 +277,11 @@ private struct PrioritySection: View {
 private struct PlaybackSection: View {
     @Environment(SettingsStore.self) private var settings
 
+    /// Plus the current value, in case another device or version chose a different one.
+    private var sleepMinutes: [Int] {
+        Set(SleepTimer.standardMinutes + [settings.sleepTimerMinutes]).sorted()
+    }
+
     var body: some View {
         @Bindable var settings = settings
         Section {
@@ -287,6 +292,11 @@ private struct PlaybackSection: View {
                     Text("Countdown")
                     Spacer()
                     Text("\(settings.autoplayCountdown) s").foregroundStyle(Theme.textSecondary)
+                }
+            }
+            Picker("Schlaf-Timer", selection: $settings.sleepTimerMinutes) {
+                ForEach(sleepMinutes, id: \.self) { minutes in
+                    Text(SleepTimer.mode(minutes: minutes).title).tag(minutes)
                 }
             }
             Toggle("„Intro überspringen“ anzeigen", isOn: $settings.enableSkipDetection)
@@ -306,7 +316,7 @@ private struct PlaybackSection: View {
         } header: {
             Text("Wiedergabe")
         } footer: {
-            Text("Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Intro-Zeiten legst du im Player unter „Optionen“ für eine Folge, die Staffel oder die Serie fest. Sie bleiben auf deinem Gerät bzw. in deinem iCloud-Sync. Ohne eigene Zeiten springt der Knopf \(IntroLength.standard) Sekunden weiter. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.")
+            Text("Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Der Schlaf-Timer startet nie von selbst: Du schaltest ihn im Player unter „Optionen“ (•••) ein, die hier gewählte Zeit steht dort ganz oben. Intro-Zeiten legst du im Player unter „Optionen“ für eine Folge, die Staffel oder die Serie fest. Sie bleiben auf deinem Gerät bzw. in deinem iCloud-Sync. Ohne eigene Zeiten springt der Knopf \(IntroLength.standard) Sekunden weiter. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.")
         }
     }
 }

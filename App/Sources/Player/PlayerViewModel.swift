@@ -1222,6 +1222,9 @@ final class PlayerViewModel {
 
     // MARK: Sleep timer
 
+    /// The standard from the settings; the timer only runs once the user picks something.
+    var standardSleepMode: SleepTimer.Mode { SleepTimer.mode(minutes: settings?.sleepTimerMinutes ?? 30) }
+
     /// nil switches it off.
     func setSleepTimer(_ mode: SleepTimer.Mode?) {
         sleepTimer = mode.map { SleepTimer($0) }

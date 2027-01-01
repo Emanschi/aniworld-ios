@@ -74,7 +74,7 @@ Messages to all users without an app update. Only the repo owner can write them,
 1. Create an issue in this repo (author `Emanschi`) with the label `announcement`. The title is the headline, the text
    supports bold, links and lists; pictures and HTML comments are dropped. Everybody can read it, and it is live as soon as
    it has the label, so write it completely first.
-2. The app asks at every start and return (at most every 15 minutes) and shows it once. Everything up to 30 days old pops
+2. The app asks at every start and return (at most every 15 minutes, opening the list always asks) and shows it once. Everything up to 30 days old pops
    up, older ones are only listed under Einstellungen → Updates & Neuigkeiten.
 3. Close the issue to withdraw it. Later changes to the text only reach the list, they don't pop up again.
 

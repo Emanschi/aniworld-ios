@@ -198,7 +198,7 @@ struct CastRemoteView: View {
 
     private var sleepMenu: some View {
         Menu {
-            ForEach(SleepTimer.choices, id: \.self) { mode in
+            ForEach(SleepTimer.choices(standard: vm.standardSleepMode), id: \.self) { mode in
                 Button(mode.title) { vm.setSleepTimer(mode) }
             }
             if vm.sleepTimer != nil {

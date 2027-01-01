@@ -11,8 +11,8 @@ struct PlayerSleepPanel: View {
             PlayerPanelHeader(title: "Schlaf-Timer", subtitle: vm.sleepTimer.map { "Läuft: \($0.longText)" }, onClose: onClose)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(SleepTimer.choices, id: \.self) { mode in
-                        PlayerChoiceRow(title: mode.title, selected: vm.sleepTimer?.mode == mode) {
+                    ForEach(SleepTimer.choices(standard: vm.standardSleepMode), id: \.self) { mode in
+                        PlayerChoiceRow(title: mode == vm.standardSleepMode ? "\(mode.title) (Standard)" : mode.title, selected: vm.sleepTimer?.mode == mode) {
                             vm.setSleepTimer(mode)
                             onClose()
                         }
@@ -23,7 +23,7 @@ struct PlayerSleepPanel: View {
                             onClose()
                         }
                     }
-                    Text("Danach pausiert die Wiedergabe, auch auf dem Fernseher. Gezählt wird nur, solange die Folge läuft.")
+                    Text("Danach pausiert die Wiedergabe, auch auf dem Fernseher. Gezählt wird nur, solange die Folge läuft. Den Standard änderst du in den Einstellungen unter „Wiedergabe & Intro“.")
                         .font(.system(.footnote, design: .rounded))
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -32,15 +32,15 @@ final class AnnouncementCenter {
         }
     }
 
-    func check() async {
+    /// - Parameter force: asks even if it just did, for when the user opens the list.
+    func check(force: Bool = false) async {
         if isLoading { return }
-        if let last = defaults.object(forKey: Self.lastCheckKey) as? Date, abs(Date().timeIntervalSince(last)) < Self.throttle { return }
+        if !force, let last = defaults.object(forKey: Self.lastCheckKey) as? Date, abs(Date().timeIntervalSince(last)) < Self.throttle { return }
         isLoading = true
         defer { isLoading = false }
         var request = URLRequest(url: Announcement.source, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("AniWorld-iOS/\(AppVersion.version)", forHTTPHeaderField: "User-Agent")
-        // An unchanged answer (304) doesn't count against the limit.
         if let etag = defaults.string(forKey: Self.etagKey) { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
         // Without connection or above the limit the stored ones stay.
         guard let (data, response) = try? await URLSession.shared.data(for: request),
@@ -188,7 +188,12 @@ struct AnnouncementListView: View {
         }
         .navigationTitle("Ankündigungen")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await center.check() }
+        .task {
+            center.markSeen(center.all)
+            await center.check(force: true)
+            // Read here, so the sheet needn't show them again.
+            center.markSeen(center.all)
+        }
     }
 }
 

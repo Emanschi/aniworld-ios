@@ -25,6 +25,10 @@ final class SettingsStore {
     var autoplayCountdown: Int = 8 {
         didSet { defaults.set(autoplayCountdown, forKey: Keys.autoplayCountdown) }
     }
+    /// First choice of the sleep timer in the player, in minutes; 0 = after the episode. It never starts by itself.
+    var sleepTimerMinutes: Int = 30 {
+        didSet { defaults.set(sleepTimerMinutes, forKey: Keys.sleepTimerMinutes) }
+    }
     /// App id of the own Chromecast receiver (see `receiver/`); empty = Google's standard player.
     var castReceiverAppID: String = "" {
         didSet { defaults.set(castReceiverAppID, forKey: Keys.castReceiverAppID) }
@@ -123,6 +127,7 @@ final class SettingsStore {
         static let hosterPriority = "settings.hosterPriority"
         static let autoplayNext = "settings.autoplayNext"
         static let autoplayCountdown = "settings.autoplayCountdown"
+        static let sleepTimerMinutes = "settings.sleepTimerMinutes"
         static let castReceiverAppID = "settings.castReceiverAppID"
         static let enableSkipDetection = "settings.enableSkipDetection"
         static let autoSkipIntro = "settings.autoSkipIntro"
@@ -175,6 +180,7 @@ final class SettingsStore {
         }
         assign(\.autoplayNext, bool(Keys.autoplayNext))
         assign(\.autoplayCountdown, int(Keys.autoplayCountdown, 1...60))
+        assign(\.sleepTimerMinutes, int(Keys.sleepTimerMinutes, 0...180))
         assign(\.castReceiverAppID, defaults.string(forKey: Keys.castReceiverAppID))
         assign(\.enableSkipDetection, bool(Keys.enableSkipDetection))
         assign(\.autoSkipIntro, bool(Keys.autoSkipIntro))
@@ -203,6 +209,7 @@ final class SettingsStore {
         .init(Keys.hosterPriority, .list(nil)),
         .init(Keys.autoplayNext, .bool),
         .init(Keys.autoplayCountdown, .int(1...60)),
+        .init(Keys.sleepTimerMinutes, .int(0...180)),
         .init(Keys.castReceiverAppID, .text(nil)),
         .init(Keys.enableSkipDetection, .bool),
         .init(Keys.autoSkipIntro, .bool),

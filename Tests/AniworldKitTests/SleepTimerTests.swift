@@ -17,6 +17,13 @@ final class SleepTimerTests: XCTestCase {
         XCTAssertEqual(timer.volume, 0)
     }
 
+    func testStandardComesFirstWithoutDuplicates() {
+        XCTAssertEqual(SleepTimer.choices(standard: SleepTimer.mode(minutes: 30)),
+                       [.minutes(30), .endOfEpisode, .minutes(15), .minutes(45), .minutes(60)])
+        XCTAssertEqual(SleepTimer.choices(standard: SleepTimer.mode(minutes: 90)).count, 6)
+        XCTAssertEqual(SleepTimer.choices(standard: SleepTimer.mode(minutes: 0)).first, .endOfEpisode)
+    }
+
     func testPauseAndGapsDoNotCount() {
         var timer = SleepTimer(.minutes(15))
         XCTAssertNil(play(&timer, from: 0, seconds: 600))

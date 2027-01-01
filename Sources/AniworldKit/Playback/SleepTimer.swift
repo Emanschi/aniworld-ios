@@ -8,7 +8,16 @@ public struct SleepTimer: Equatable, Sendable {
         case minutes(Int)
     }
 
-    public static let choices: [Mode] = [.endOfEpisode, .minutes(15), .minutes(30), .minutes(45), .minutes(60)]
+    /// What can be set as the standard, 0 = after the episode.
+    public static let standardMinutes = [0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90, 120, 180]
+
+    public static func mode(minutes: Int) -> Mode { minutes > 0 ? .minutes(minutes) : .endOfEpisode }
+
+    /// The choices in the player, the user's standard first.
+    public static func choices(standard: Mode) -> [Mode] {
+        [standard] + [.endOfEpisode, .minutes(15), .minutes(30), .minutes(45), .minutes(60)].filter { $0 != standard }
+    }
+
     /// The sound fades out over the last seconds.
     static let fade: TimeInterval = 8
     /// Ticks come twice a second; a longer gap was no playback (loading, app suspended).

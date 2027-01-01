@@ -27,7 +27,7 @@
 | 🔎 **Entdecken** | Suche mit Genre-Filter, alle Animes von A–Z, Startseite mit neuen und beliebten Serien, Kalender für neue Folgen, Altersfreigabe (FSK) |
 | 🎬 **Eigener Player** | Scrubber, Geschwindigkeit, Doppeltipp zum Spulen, Wischen für Helligkeit und Lautstärke, Bild-in-Bild, Hintergrundwiedergabe |
 | 📺 **Auf dem Fernseher** | Chromecast und Google TV (auch heruntergeladene Folgen) mit Steuerung am Sperrbildschirm, dazu AirPlay |
-| 🌙 **Schlaf-Timer** | Stoppt nach dieser Folge oder nach 15 bis 60 Minuten, auch auf dem Fernseher |
+| 🌙 **Schlaf-Timer** | Stoppt nach dieser Folge oder nach einer festen Zeit, auch auf dem Fernseher; Standardzeit in den Einstellungen wählbar |
 | ⏭️ **Intro überspringen** | Intro-Zeiten pro Folge oder Staffel festlegen oder nur die Intro-Dauer messen, auf Wunsch automatisch überspringen; gegen Ende bietet der Player die nächste Folge an |
 | 🌐 **Sprachen & Hoster** | GerDub, GerSub, EngSub; VOE und Vidmoly mit automatischem Fallback und Stream-Prüfung |
 | ⬇️ **Downloads** | Folgen oder ganze Staffeln offline speichern, nur im WLAN, die nächsten Folgen automatisch nachladen, gesehene automatisch löschen, optional platzsparend komprimiert |
