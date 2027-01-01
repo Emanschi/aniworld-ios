@@ -59,6 +59,7 @@ final class PlayerViewModel {
     }
     /// New streak length while the "Streak verlängert" banner is shown, nil otherwise.
     private(set) var streakCelebration: Int?
+    private(set) var sleepTimer: SleepTimer?
     /// "Du schaust über mobile Daten": shown (playback paused) at most once per app session.
     private(set) var cellularWarningVisible = false
     /// True while the current episode plays from a downloaded file.
@@ -667,6 +668,7 @@ final class PlayerViewModel {
         if duration > 0 { position = duration }
         saveProgress(atEnd: true)
         recorder?.markEnded()
+        if finishSleepTimerAtEpisodeEnd() { return }
         guard settings?.autoplayNext == true else { return }
         Task { [weak self] in
             guard let self else { return }
@@ -746,6 +748,7 @@ final class PlayerViewModel {
                            isPlaying: player.timeControlStatus == .playing && player.rate > 0,
                            rate: Double(player.rate))
         }
+        if tickSleepTimer(isPlaying: fromCast ? !cast.isPaused && !cast.isBuffering : player.timeControlStatus == .playing) { return }
         if skipStateEpisodeID != episode.id {
             skipStateEpisodeID = episode.id
             skippedSegmentIds = []
@@ -1068,7 +1071,7 @@ final class PlayerViewModel {
 
     /// A few seconds before the end: tells the TV which episode comes next.
     private func announceNextUpIfNeeded(position pos: Double) {
-        guard hasNext, settings?.autoplayNext == true, duration > 0, nextUpAnnouncedFor != episode.id,
+        guard hasNext, settings?.autoplayNext == true, sleepTimer?.mode != .endOfEpisode, duration > 0, nextUpAnnouncedFor != episode.id,
               case let (next, _)? = nextInfo else { return }
         let remaining = duration - pos
         guard remaining > 0, remaining <= 12 else { return }
@@ -1217,6 +1220,41 @@ final class PlayerViewModel {
         if player.timeControlStatus == .paused { play() } else { pause() }
     }
 
+    // MARK: Sleep timer
+
+    /// The standard from the settings; the timer only runs once the user picks something.
+    var standardSleepMode: SleepTimer.Mode { SleepTimer.mode(minutes: settings?.sleepTimerMinutes ?? 30) }
+
+    /// nil switches it off.
+    func setSleepTimer(_ mode: SleepTimer.Mode?) {
+        sleepTimer = mode.map { SleepTimer($0) }
+        player.volume = 1
+        if mode != nil { EventLog.shared.add("Schlaf-Timer gestellt") }
+    }
+
+    /// True when the time is up and the playback was paused.
+    private func tickSleepTimer(isPlaying: Bool) -> Bool {
+        guard var timer = sleepTimer, timer.mode != .endOfEpisode else { return false }
+        let isUp = timer.tick(isPlaying: isPlaying, uptime: ProcessInfo.processInfo.systemUptime)
+        guard isUp else {
+            sleepTimer = timer
+            // The TV has its own volume, which stays as it is.
+            if !cast.isActive, player.volume != timer.volume { player.volume = timer.volume }
+            return false
+        }
+        pause()
+        setSleepTimer(nil)
+        saveProgress()
+        return true
+    }
+
+    /// "Nach dieser Folge": no next episode.
+    private func finishSleepTimerAtEpisodeEnd() -> Bool {
+        guard sleepTimer?.mode == .endOfEpisode else { return false }
+        setSleepTimer(nil)
+        return true
+    }
+
     // MARK: Casting
 
     func startCasting(to device: CastDiscovery.Device) {
@@ -1271,6 +1309,7 @@ final class PlayerViewModel {
         if duration > 0 { position = duration }
         saveProgress(atEnd: true)
         recorder?.markEnded()
+        if finishSleepTimerAtEpisodeEnd() { return }
         if settings?.autoplayNext == true && nextInfo != nil {
             playNext(finished: true)
         }

@@ -25,6 +25,10 @@ final class SettingsStore {
     var autoplayCountdown: Int = 8 {
         didSet { defaults.set(autoplayCountdown, forKey: Keys.autoplayCountdown) }
     }
+    /// First choice of the sleep timer in the player, in minutes; 0 = after the episode. It never starts by itself.
+    var sleepTimerMinutes: Int = 30 {
+        didSet { defaults.set(sleepTimerMinutes, forKey: Keys.sleepTimerMinutes) }
+    }
     /// App id of the own Chromecast receiver (see `receiver/`); empty = Google's standard player.
     var castReceiverAppID: String = "" {
         didSet { defaults.set(castReceiverAppID, forKey: Keys.castReceiverAppID) }
@@ -56,6 +60,10 @@ final class SettingsStore {
     /// Uhrzeit der Streak-Erinnerung in Minuten ab Mitternacht.
     var streakReminderMinutes: Int = 19 * 60 {
         didSet { defaults.set(streakReminderMinutes, forKey: Keys.streakReminderMinutes) }
+    }
+    /// Ankündigungen des Entwicklers auch als Mitteilung, wenn die App im Hintergrund prüft.
+    var notifyAnnouncements: Bool = true {
+        didSet { defaults.set(notifyAnnouncements, forKey: Keys.notifyAnnouncements) }
     }
     /// Erinnerung, bevor die per Sideload installierte App abläuft.
     var sideloadReminder: Bool = false {
@@ -119,12 +127,14 @@ final class SettingsStore {
         static let hosterPriority = "settings.hosterPriority"
         static let autoplayNext = "settings.autoplayNext"
         static let autoplayCountdown = "settings.autoplayCountdown"
+        static let sleepTimerMinutes = "settings.sleepTimerMinutes"
         static let castReceiverAppID = "settings.castReceiverAppID"
         static let enableSkipDetection = "settings.enableSkipDetection"
         static let autoSkipIntro = "settings.autoSkipIntro"
         static let verifyStreams = "settings.verifyStreams"
         static let notifyNewEpisodes = "settings.notifyNewEpisodes"
         static let notifyAppUpdates = "settings.notifyAppUpdates"
+        static let notifyAnnouncements = "settings.notifyAnnouncements"
         static let sideloadReminder = "settings.sideloadReminder"
         static let sideloadReminderDays = "settings.sideloadReminderDays"
         static let streakReminders = "settings.streakReminders"
@@ -170,12 +180,14 @@ final class SettingsStore {
         }
         assign(\.autoplayNext, bool(Keys.autoplayNext))
         assign(\.autoplayCountdown, int(Keys.autoplayCountdown, 1...60))
+        assign(\.sleepTimerMinutes, int(Keys.sleepTimerMinutes, 0...180))
         assign(\.castReceiverAppID, defaults.string(forKey: Keys.castReceiverAppID))
         assign(\.enableSkipDetection, bool(Keys.enableSkipDetection))
         assign(\.autoSkipIntro, bool(Keys.autoSkipIntro))
         assign(\.verifyStreams, bool(Keys.verifyStreams))
         assign(\.notifyNewEpisodes, bool(Keys.notifyNewEpisodes))
         assign(\.notifyAppUpdates, bool(Keys.notifyAppUpdates))
+        assign(\.notifyAnnouncements, bool(Keys.notifyAnnouncements))
         assign(\.streakReminders, bool(Keys.streakReminders))
         assign(\.streakReminderMinutes, int(Keys.streakReminderMinutes, 0...(24 * 60 - 1)))
         assign(\.sideloadReminder, bool(Keys.sideloadReminder))
@@ -197,12 +209,14 @@ final class SettingsStore {
         .init(Keys.hosterPriority, .list(nil)),
         .init(Keys.autoplayNext, .bool),
         .init(Keys.autoplayCountdown, .int(1...60)),
+        .init(Keys.sleepTimerMinutes, .int(0...180)),
         .init(Keys.castReceiverAppID, .text(nil)),
         .init(Keys.enableSkipDetection, .bool),
         .init(Keys.autoSkipIntro, .bool),
         .init(Keys.verifyStreams, .bool),
         .init(Keys.notifyNewEpisodes, .bool),
         .init(Keys.notifyAppUpdates, .bool),
+        .init(Keys.notifyAnnouncements, .bool),
         .init(Keys.streakReminders, .bool),
         .init(Keys.streakReminderMinutes, .int(0...(24 * 60 - 1))),
         .init(Keys.sideloadReminder, .bool),

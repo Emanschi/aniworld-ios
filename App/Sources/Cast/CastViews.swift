@@ -153,9 +153,12 @@ struct CastRemoteView: View {
                 .padding(.bottom, 12)
 
                 VStack(spacing: 8) {
-                    PlayerTopBar(vm: vm, showsTools: false, onOptions: {})
-                        .padding(.horizontal, 12)
-                        .padding(.top, 8)
+                    HStack(spacing: 8) {
+                        PlayerTopBar(vm: vm, showsTools: false, onOptions: {})
+                        sleepMenu
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
                     if let notice = cast.notice {
                         noticeCard(notice)
                     }
@@ -192,6 +195,28 @@ struct CastRemoteView: View {
     }
 
     // MARK: Pieces
+
+    private var sleepMenu: some View {
+        Menu {
+            ForEach(SleepTimer.choices(standard: vm.standardSleepMode), id: \.self) { mode in
+                Button(mode.title) { vm.setSleepTimer(mode) }
+            }
+            if vm.sleepTimer != nil {
+                Button("Ausschalten", role: .destructive) { vm.setSleepTimer(nil) }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "moon.zzz.fill")
+                if let timer = vm.sleepTimer { Text(timer.shortText).monospacedDigit() }
+            }
+            .font(.system(.footnote, design: .rounded).weight(.bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .frame(minWidth: 40, minHeight: 40)
+            .background(.ultraThinMaterial, in: Capsule())
+        }
+        .accessibilityLabel("Schlaf-Timer")
+    }
 
     private func cover(height: CGFloat) -> some View {
         SeriesCover(series: vm.series, cornerRadius: 18)

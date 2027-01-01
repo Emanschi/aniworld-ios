@@ -1,12 +1,13 @@
 import SwiftUI
 import AniworldKit
 
-/// Panels beside the player (speed, episodes, language & hoster, intro editor).
+/// Panels beside the player (speed, episodes, language & hoster, intro editor, sleep timer).
 enum PlayerPanel: Hashable {
     case speed
     case episodes
     case options
     case introEditor
+    case sleep
 }
 
 /// Where an open panel sits: on the right with the player moved to the left of it, or below the player
@@ -59,6 +60,8 @@ struct PlayerPanelHost: View {
             PlayerOptionsPanel(vm: vm, onClose: onClose, onOpen: onOpen)
         case .introEditor:
             PlayerIntroEditorPanel(vm: vm, onClose: onClose)
+        case .sleep:
+            PlayerSleepPanel(vm: vm, onClose: onClose)
         }
     }
 }

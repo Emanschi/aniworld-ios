@@ -17,6 +17,8 @@ struct RootView: View {
     @AppStorage("notice.aniworldAccount054.seen") private var accountNoticeSeen = false
     @State private var updates = AppUpdateChecker.shared
     @State private var patchNotes: PatchNotesPayload?
+    @State private var announcements = AnnouncementCenter.shared
+    @State private var announcement: AnnouncementPayload?
     @State private var pendingPatchNotes: [PatchNoteEntry]?
     @State private var didCheckPatchNotes = false
     @State private var showAccountNotice = false
@@ -41,7 +43,10 @@ struct RootView: View {
                 }
             }
             .onChange(of: scenePhase) { _, newPhase in
-                if newPhase == .active { Task { await updates.check() } }
+                if newPhase == .active {
+                    Task { await updates.check() }
+                    Task { await announcements.check() }
+                }
             }
     }
 
@@ -126,7 +131,7 @@ struct RootView: View {
                 isPresented: Binding<Bool>(
                     // Only when no other sheet (sync setup, patch notes) or the player is on screen.
                     get: { updates.shouldShowPopup && playback.activeSession == nil && tutorialSteps == nil
-                        && patchNotes == nil && !sync.showOnboarding
+                        && patchNotes == nil && announcement == nil && !sync.showOnboarding
                         && !showAccountNotice && !showAccountLogin },
                     set: { shown in if !shown { updates.postpone() } }
                 ),
@@ -147,12 +152,12 @@ struct RootView: View {
     private var withAlerts: some View {
         withUpdateAlert
             .alert("Hinweis", isPresented: Binding<Bool>(
-                get: { downloads.notice != nil || playback.notice != nil },
-                set: { shown in if !shown { downloads.notice = nil; playback.notice = nil } })
+                get: { downloads.notice != nil || playback.notice != nil || sync.notice != nil },
+                set: { shown in if !shown { downloads.notice = nil; playback.notice = nil; sync.notice = nil } })
             ) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(downloads.notice ?? playback.notice ?? "")
+                Text(downloads.notice ?? playback.notice ?? sync.notice ?? "")
             }
             .onChange(of: settings.autoDeleteWatchedDownloads) { _, on in
                 if on { downloads.removeWatched() }
@@ -182,6 +187,9 @@ struct RootView: View {
         withAlerts
             .sheet(item: $patchNotes) { (payload: PatchNotesPayload) in
                 PatchNotesSheet(entries: payload.entries)
+            }
+            .sheet(item: $announcement) { (payload: AnnouncementPayload) in
+                AnnouncementSheet(items: payload.items)
             }
             .sheet(isPresented: $showAccountNotice, onDismiss: {
                 accountNoticeSeen = true
@@ -246,10 +254,14 @@ struct RootView: View {
                     didCheckPatchNotes = true
                     pendingPatchNotes = PatchNotesStore.consumePendingNotes()
                     presentPatchNotesIfPossible()
+                    // Already loaded by the background refresh, so nothing changes that would trigger it.
+                    presentAnnouncementIfPossible()
                     presentAccountNoticeIfPossible()
                     presentTutorialIfPossible()
                 }
+                async let announced: Void = announcements.check()
                 await updates.check()
+                await announced
             }
     }
 
@@ -260,6 +272,8 @@ struct RootView: View {
             .onChange(of: playback.activeSession == nil) { _, _ in processDeferred() }
             .onChange(of: playback.isMinimized) { _, _ in processDeferred() }
             .onChange(of: patchNotes == nil) { _, _ in processDeferred() }
+            .onChange(of: announcement == nil) { _, _ in processDeferred() }
+            .onChange(of: announcements.unread.isEmpty) { _, _ in processDeferred() }
             .onChange(of: watcher.pendingOpenSeries == nil) { _, _ in processDeferred() }
             .onChange(of: showStats) { _, _ in processDeferred() }
             .onChange(of: downloads.showFolderPrompt) { _, _ in processDeferred() }
@@ -288,7 +302,7 @@ struct RootView: View {
 
     /// True, solange ein Sheet von RootView oder der Player (nicht minimiert) im Vordergrund ist.
     private var isBlockingPresentation: Bool {
-        sync.showOnboarding || sync.conflict != nil || patchNotes != nil
+        sync.showOnboarding || sync.conflict != nil || patchNotes != nil || announcement != nil
             || showAccountNotice || showAccountLogin || tutorialSteps != nil
             || watcher.pendingOpenSeries != nil || showStats
             || (playback.activeSession != nil && !playback.isMinimized)
@@ -338,6 +352,7 @@ struct RootView: View {
         }
         openTappedSeries()
         presentPatchNotesIfPossible()
+        presentAnnouncementIfPossible()
         presentAccountNoticeIfPossible()
         presentTutorialIfPossible()
     }
@@ -368,18 +383,36 @@ struct RootView: View {
     /// Shows pending patch notes only while no other sheet / cover is up.
     private func presentPatchNotesIfPossible() {
         guard let entries = pendingPatchNotes, patchNotes == nil else { return }
-        guard !sync.showOnboarding, sync.conflict == nil, playback.activeSession == nil,
+        guard !sync.showOnboarding, sync.conflict == nil, playback.activeSession == nil, announcement == nil,
               !showAccountNotice, !showAccountLogin, tutorialSteps == nil,
               watcher.pendingOpenSeries == nil, !showStats else { return }
         pendingPatchNotes = nil
         patchNotes = PatchNotesPayload(entries: entries)
     }
 
+    /// Messages from the developer, after everything that was there first (also the update popup).
+    private func presentAnnouncementIfPossible() {
+        guard canPresentAnnouncement else { return }
+        Task {
+            // A sheet that is just closing has to be gone first, otherwise iOS drops the new one.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard canPresentAnnouncement else { return }
+            let items = announcements.unread
+            announcements.markSeen(items)
+            announcement = AnnouncementPayload(items: items)
+        }
+    }
+
+    private var canPresentAnnouncement: Bool {
+        didCheckPatchNotes && !announcements.unread.isEmpty && !isBlockingPresentation && playback.activeSession == nil
+            && pendingPatchNotes == nil && !downloads.showFolderPrompt && !library.isDamaged && !updates.shouldShowPopup
+    }
+
     /// Shows the one-time red account recommendation popup after update / patch notes.
     private func presentAccountNoticeIfPossible() {
         guard !accountNoticeSeen, !auth.isSignedIn, !showAccountNotice, !showAccountLogin,
               tutorialSteps == nil else { return }
-        guard !sync.showOnboarding, sync.conflict == nil, patchNotes == nil, pendingPatchNotes == nil,
+        guard !sync.showOnboarding, sync.conflict == nil, patchNotes == nil, pendingPatchNotes == nil, announcement == nil,
               playback.activeSession == nil, watcher.pendingOpenSeries == nil, !showStats else { return }
         showAccountNotice = true
     }

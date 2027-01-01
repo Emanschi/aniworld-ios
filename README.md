@@ -27,18 +27,19 @@
 | 🔎 **Entdecken** | Suche mit Genre-Filter, alle Animes von A–Z, Startseite mit neuen und beliebten Serien, Kalender für neue Folgen, Altersfreigabe (FSK) |
 | 🎬 **Eigener Player** | Scrubber, Geschwindigkeit, Doppeltipp zum Spulen, Wischen für Helligkeit und Lautstärke, Bild-in-Bild, Hintergrundwiedergabe |
 | 📺 **Auf dem Fernseher** | Chromecast und Google TV (auch heruntergeladene Folgen) mit Steuerung am Sperrbildschirm, dazu AirPlay |
+| 🌙 **Schlaf-Timer** | Stoppt nach dieser Folge oder nach einer festen Zeit, auch auf dem Fernseher; Standardzeit in den Einstellungen wählbar |
 | ⏭️ **Intro überspringen** | Intro-Zeiten pro Folge oder Staffel festlegen oder nur die Intro-Dauer messen, auf Wunsch automatisch überspringen; gegen Ende bietet der Player die nächste Folge an |
 | 🌐 **Sprachen & Hoster** | GerDub, GerSub, EngSub; VOE und Vidmoly mit automatischem Fallback und Stream-Prüfung |
 | ⬇️ **Downloads** | Folgen oder ganze Staffeln offline speichern, nur im WLAN, die nächsten Folgen automatisch nachladen, gesehene automatisch löschen, optional platzsparend komprimiert |
 | ❤️ **Bibliothek** | Favoriten, Weiterschauen-Verlauf mit Fortschritt, Markierung am Cover und auf Wunsch Mitteilung bei neuen Folgen |
 | 🧩 **Widgets** | Weiterschauen, Streak und Statistik für den Home-Bildschirm |
-| ☁️ **Sync (optional)** | Favoriten, Verlauf, Fortschritt und Einstellungen über einen Ordner in deinem iCloud Drive zwischen iPhone und iPad abgleichen |
-| 📊 **Statistiken** | Watchtime, täglicher Streak mit Flammen, Top-Serien und -Genres, Sprachen, Lieblingstage und Fun Facts pro Monat, dazu ein Monatsrückblick zum Durchwischen (über iCloud synchronisiert) |
-| 🔔 **Updates** | Hinweis auf neue Versionen und „Was ist neu“ nach jedem Update, Erinnerung vor dem Ablauf der Signatur |
+| ☁️ **Sync (optional)** | Favoriten, Verlauf, Fortschritt und Einstellungen zwischen iPhone, iPad und [Android](https://github.com/Emanschi/aniworld-android) abgleichen, über iCloud Drive oder deinen eigenen Online-Speicher (WebDAV), oder als Datei übertragen |
+| 📊 **Statistiken** | Watchtime, täglicher Streak mit Flammen, Top-Serien und -Genres, Sprachen, Lieblingstage und Fun Facts pro Monat, dazu ein Monatsrückblick zum Durchwischen (wird mit synchronisiert) |
+| 🔔 **Updates** | Hinweis auf neue Versionen und „Was ist neu“ nach jedem Update, Ankündigungen bei Störungen, Erinnerung vor dem Ablauf der Signatur |
 
 **Datenschutz:** Kein Account nötig (ein kostenloses aniworld.to-Konto ist optional), keine eigenen Server, kein Tracking. Alles bleibt auf deinem Gerät
-bzw. in deinem eigenen iCloud Drive. Die App spricht nur mit aniworld.to, den Hostern und für den
-Update-Hinweis mit der GitHub-API. Für „Fehler melden“ merkt sie sich die letzten Schritte und Fehler bis zu
+bzw. in deinem eigenen Speicher (iCloud Drive oder WebDAV, wenn du das einrichtest). Die App spricht nur mit
+aniworld.to, den Hostern, deinem Online-Speicher und für Update-Hinweis und Ankündigungen mit der GitHub-API. Für „Fehler melden“ merkt sie sich die letzten Schritte und Fehler bis zu
 7 Tage auf dem Gerät, ohne Serien, Suchbegriffe oder Konto. Gesendet wird davon nur, was du selbst abschickst.
 
 ## Installation
@@ -91,13 +92,26 @@ zusätzlich *Einstellungen → Datenschutz & Sicherheit → Entwicklermodus* ein
 Favoriten, Verlauf und Downloads bleiben erhalten. Die App weist dich auf neue Versionen hin.
 
 <details>
-<summary><b>iCloud-Sync einrichten (optional)</b></summary>
+<summary><b>Synchronisierung einrichten (optional)</b></summary>
 
-Beim ersten Start fragt die App nach einem Ordner. Lege im Dialog in iCloud Drive einen Ordner an
+Die App fragt beim ersten Start danach. Später findest du alles unter *Einstellungen → Synchronisierung*.
+
+**iPhone und iPad über iCloud Drive:** Lege im Dialog in iCloud Drive einen Ordner an
 (z. B. „AniWorld“), öffne ihn und tippe auf „Öffnen“. Auf iPad und weiteren Geräten denselben Ordner
 wählen. Der oberste iCloud-Drive-Ordner selbst lässt sich nicht auswählen. Die Daten liegen in einem
-versteckten Unterordner und werden automatisch abgeglichen. Später änderbar unter
-*Einstellungen → Synchronisierung*. Pro Gerät bleiben die Anmeldung, der Download-Ordner und die Downloads.
+versteckten Unterordner und werden automatisch abgeglichen.
+
+**Auch mit Android über WebDAV:** Du brauchst einen Online-Speicher, der WebDAV kann, z. B. Nextcloud. Trage auf allen
+Geräten dieselbe Adresse, denselben Benutzernamen und denselben Ordner ein, dazu am besten ein eigenes App-Passwort
+(Nextcloud: *Einstellungen → Sicherheit*). Das Passwort bleibt im Schlüsselbund des Geräts. Google Drive kann kein WebDAV.
+
+**Von iCloud auf WebDAV umsteigen:** Einfach unter *Speicher wechseln* verbinden. Deine Daten ziehen mit um; stell danach
+auch die anderen Geräte um, sonst gleichen sie weiter nur über iCloud ab.
+
+**Ohne gemeinsamen Speicher:** „Daten in Datei speichern“, die Datei aufs andere Gerät schicken und dort „Daten aus
+Datei übernehmen“. Das geht auch zwischen iPhone und Android.
+
+Pro Gerät bleiben die Anmeldung, der Download-Ordner und die Downloads.
 
 </details>
 

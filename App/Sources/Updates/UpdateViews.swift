@@ -24,6 +24,10 @@ struct UpdatesSettingsSection: View {
 
             Link("Alle Versionen auf GitHub", destination: AppUpdateChecker.releasesPage)
 
+            NavigationLink("Ankündigungen") {
+                AnnouncementListView()
+            }
+
             NavigationLink("Patchnotes anzeigen") {
                 PatchNotesListView()
             }
