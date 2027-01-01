@@ -188,7 +188,7 @@
 
 - [x] **33. Intro-Dauer messen, Einstellungen im Sync, Erinnerung rückt nach**
   - Intro-Dauer: Start und Ende antippen, die Sekunden werden eingetragen.
-  - Sync: Optionales Feld `settings` in der Gerätedatei (`Schlüssel → {value, updatedAt}`, letzte Änderung gewinnt, `SettingsMerge.swift`). Neue Einstellungen in `SettingsStore.synced` eintragen. Die Android-App muss das Feld noch übernehmen.
+  - Sync: Optionales Feld `settings` in der Gerätedatei (`Schlüssel → {value, updatedAt}`, letzte Änderung gewinnt, `SettingsMerge.swift`). Neue Einstellungen in `SettingsStore.synced` eintragen. Android gleicht das Feld seit 0.2.0 ebenfalls ab.
   - Nicht im Sync, weil gerätebezogen: Anmeldung, Download-Ordner, Nachladen einzelner Serien.
   - Neuer Sideload: Die App erkennt das neue Ablaufdatum beim ersten Öffnen. Ohne Öffnen kommt die alte Erinnerung noch einmal.
 
@@ -198,7 +198,7 @@
   - Am 2026-12-23 vom Nutzer auf dem iPhone geprüft (nach iloader), ebenso der Streak aus Punkt 35.
 
 - [x] **35. Streak nur für wirklich geschaute Folgen**
-  - Eine Folge zählt ab 90 % Position, wenn mindestens 70 % (ohne übersprungenes Intro) wirklich gelaufen sind (`EpisodeWatchProgress.swift`). Jede Stelle zählt einmal, frühere Sitzungen der letzten 30 Tage zählen mit. Gilt auch für „beendete Folgen“ in der Statistik. Die Android-App sollte dieselbe Regel nehmen.
+  - Eine Folge zählt ab 90 % Position, wenn mindestens 70 % (ohne übersprungenes Intro) wirklich gelaufen sind (`EpisodeWatchProgress.swift`). Jede Stelle zählt einmal, frühere Sitzungen der letzten 30 Tage zählen mit. Gilt auch für „beendete Folgen“ in der Statistik. Android nutzt dieselbe Regel seit 0.2.0.
 
 - [ ] **36. Beobachten: Startseite leer, Suche mit Fehler 404 (offizielles 0.6.1, 2026-12-23)**
   - Trat mehrmals auf und verschwand von selbst: Dieselbe IPA lief kurz danach wieder, im Log des iPhones waren alle 31 Antworten 200. Es liegt also nicht am Build und nicht an SwiftSoup (trotzdem jetzt fest auf 2.15.1, damit Test und Release gleich sind).
@@ -208,6 +208,19 @@
 - [x] **37. „Fehler melden“ mit Bericht der App**
   - Letzte 100 Schritte und Fehler, höchstens 7 Tage, nur auf dem Gerät (`EventLog.swift`). Der Nutzer sieht den Bericht und schickt ihn selbst als GitHub-Issue ab. Bewusst kein automatisches Senden: Das bräuchte eine Zustimmung und einen Schlüssel in der App.
   - Neue Schritte mit `EventLog.shared.add("…")` eintragen. Der Text ist ein `StaticString`, damit keine Titel oder Suchbegriffe hineinkommen.
+
+- [ ] **38. Sync zwischen iPhone/iPad und Android**
+  - Gebaut: WebDAV-Zugang (`WebDavStore.swift`, Gegenstück zu `WebDavStore.kt`), dazu Ordner wie bisher (`SyncStore`), Export und Import als Datei. Format wie Android (`.aniworld-sync/devices/<deviceID>.json`, Schema 1). Passwort nur im Schlüsselbund (`SyncTarget.swift`).
+  - Unlesbare Einträge werden einzeln übersprungen, unlesbare Dateien in den Einstellungen gemeldet.
+  - Noch auf echten Geräten prüfen: WebDAV mit einer echten Nextcloud, Datei zwischen iPhone und Android in beide Richtungen, iCloud-Ordner weiterhin.
+
+- [ ] **39. Schlaf-Timer im Player**
+  - Gebaut: nach dieser Folge oder 15/30/45/60 Minuten, eigene Standardzeit in den Einstellungen (wird synchronisiert, startet nie von selbst), zählt nur laufende Wiedergabe, blendet am Ende aus (`SleepTimer.swift`), auch beim Casten.
+  - Noch auf dem Gerät prüfen: gesperrter Bildschirm, Bild-in-Bild, Chromecast.
+
+- [x] **40. Ankündigungen ohne App-Update**
+  - Gebaut: offene Issues von Emanschi mit dem Label `announcement` erscheinen einmal in der App, Ablauf in CONTRIBUTING-AGENTS.md. Android kann dieselbe Quelle lesen.
+  - Mit einer Test-Ankündigung (Issue 44, wieder geschlossen) auf dem iPhone geprüft.
 
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
@@ -221,3 +234,7 @@
 ## Version 0.6.2
 
 > Fertig und auf dem iPhone geprüft: Punkte 34, 35 und 37. Offen zum Beobachten: 36. Dazu der Neuigkeiten-Text für AltStore/SideStore.
+
+## Version 0.7.0
+
+> Vom Nutzer freigegeben. Auf dem iPhone geprüft: Punkt 40. Nach dem Release noch auf echten Geräten ansehen: 38 und 39.

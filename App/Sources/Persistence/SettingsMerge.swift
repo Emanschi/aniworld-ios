@@ -98,7 +98,7 @@ enum SettingsMerge {
         return out.mapValues { $0.updatedAt == SettingEntry.undated ? SettingEntry(value: $0.value, updatedAt: now) : $0 }
     }
 
-    /// "iCloud übernehmen": other devices win, whatever the time. Settings they don't have stay.
+    /// "Andere Daten übernehmen": other devices win, whatever the time. Settings they don't have stay.
     static func adopt(local: Entries, remote: [Entries], settings: [SyncedSetting]) -> Entries {
         local.merging(newest(remote, settings: settings)) { _, theirs in theirs }
     }

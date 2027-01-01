@@ -1,7 +1,7 @@
 import SwiftUI
 import AniworldKit
 
-/// Shown at app start (and after a sync) when merging with iCloud would remove or replace local data.
+/// Shown at app start (and after a sync) when merging with the other devices (or an imported file) would remove or replace local data.
 /// Nothing is applied until one of the three buttons is tapped.
 struct SyncConflictSheet: View {
     @Environment(LibrarySyncService.self) private var sync
@@ -19,7 +19,7 @@ struct SyncConflictSheet: View {
                     Text("Gespeicherte Stände unterscheiden sich")
                         .font(AppFont.display(24))
                         .multilineTextAlignment(.center)
-                    Text("Dieses Gerät und iCloud haben unterschiedliche Daten. Beim Zusammenführen würde Folgendes von diesem Gerät entfernt oder zurückgesetzt:")
+                    Text("Dieses Gerät und \(info.isFromFile ? "die Datei" : "der Sync-Speicher") haben unterschiedliche Daten. Beim Zusammenführen würde Folgendes von diesem Gerät entfernt oder zurückgesetzt:")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                         .multilineTextAlignment(.center)
@@ -42,7 +42,7 @@ struct SyncConflictSheet: View {
                     lossesCard
 
                     summaryCard(title: "Dieses Gerät", systemImage: "iphone", summary: info.local)
-                    summaryCard(title: "iCloud", systemImage: "icloud", summary: info.remote)
+                    summaryCard(title: info.isFromFile ? "Datei" : "Sync-Speicher", systemImage: info.isFromFile ? "doc" : "icloud", summary: info.remote)
 
                     Text("Vor jeder Auswahl wird eine Sicherung dieses Geräts angelegt. Du kannst sie später in den Einstellungen unter „Synchronisierung“ wiederherstellen.")
                         .font(.footnote)
@@ -58,7 +58,7 @@ struct SyncConflictSheet: View {
                         .buttonStyle(AccentButtonStyle())
 
                         choiceButton("Dieses Gerät behalten") { sync.resolveConflict(.keepLocal) }
-                        choiceButton("iCloud übernehmen") { sync.resolveConflict(.adoptRemote) }
+                        choiceButton(info.isFromFile ? "Datei übernehmen" : "Andere Daten übernehmen") { sync.resolveConflict(.adoptRemote) }
                     }
                     .padding(.bottom, 16)
                 }

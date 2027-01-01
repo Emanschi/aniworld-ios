@@ -16,9 +16,8 @@ struct PlayerControlsOverlay: View {
             scrims
             PlayerCenterControls(vm: vm, compact: compact, fineSteps: fineSteps, onActivity: onActivity)
             VStack(spacing: 0) {
-                PlayerTopBar(vm: vm, showsTools: true, compact: compact) {
-                    onPanel(.options)
-                }
+                PlayerTopBar(vm: vm, showsTools: true, compact: compact,
+                             onOptions: { onPanel(.options) }, onSleepTimer: { onPanel(.sleep) })
                 Spacer(minLength: 0)
                 VStack(spacing: 2) {
                     PlayerScrubber(vm: vm, onActivity: onActivity)

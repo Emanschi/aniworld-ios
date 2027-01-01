@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Observation
 import BackgroundTasks
 import UserNotifications
@@ -115,7 +116,7 @@ final class EpisodeWatcher {
 
     // MARK: Triggers
 
-    var isBackgroundWorkEnabled: Bool { settings.notifyNewEpisodes || settings.notifyAppUpdates }
+    var isBackgroundWorkEnabled: Bool { settings.notifyNewEpisodes || settings.notifyAppUpdates || settings.notifyAnnouncements }
 
     /// Beim Wechsel der App in den Hintergrund aufrufen.
     func scheduleBackgroundRefresh() {
@@ -155,6 +156,10 @@ final class EpisodeWatcher {
         _ = await checkNow()
         if settings.notifyAppUpdates, !Task.isCancelled {
             await AppUpdateChecker.shared.checkAndNotify()
+        }
+        // While the app is open, the announcement itself appears instead.
+        if settings.notifyAnnouncements, !Task.isCancelled, UIApplication.shared.applicationState == .background {
+            await AnnouncementCenter.shared.checkAndNotify()
         }
     }
 

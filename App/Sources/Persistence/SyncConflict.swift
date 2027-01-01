@@ -4,7 +4,7 @@ import AniworldKit
 // Pure logic (Foundation + AniworldKit only, no UIKit) behind the "Gespeicherte Stände unterscheiden
 // sich" decision. Compiled into the app and, via the `AniworldSyncLogic` SwiftPM target, tested on Linux.
 
-/// What the user can choose when local and iCloud state differ.
+/// What the user can choose when local and synced state differ.
 enum SyncConflictChoice: Sendable {
     /// This device is authoritative; other devices adopt its state.
     case keepLocal
@@ -132,6 +132,8 @@ struct SyncConflictInfo: Identifiable, Sendable {
     var losses: SyncLosses
     var reasons: [SyncReason] = []
     var remoteSnapshots: [SyncSnapshot]
+    /// The other data comes from an imported file instead of the sync.
+    var isFromFile = false
 }
 
 enum SyncPlanner {
@@ -288,7 +290,7 @@ enum SyncPlanner {
         return out
     }
 
-    /// "iCloud übernehmen": the state of the other devices alone.
+    /// "Andere Daten übernehmen": the state of the other devices alone.
     static func adoptRemote(remote: [SyncSnapshot], localStats: StatsState,
                             now: Date = Date()) -> (library: LibraryState, stats: StatsState) {
         let library = LibraryMerge.merge(remote.map { $0.state }, now: now)

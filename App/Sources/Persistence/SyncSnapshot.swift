@@ -140,29 +140,30 @@ struct SyncSnapshot: Codable, Sendable {
         case settings
     }
 
+    /// One unreadable entry (e.g. of a newer version on the other device) doesn't cost the whole file.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
         deviceID = try c.decode(String.self, forKey: .deviceID)
         deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName) ?? ""
         writtenAt = try c.decodeIfPresent(Date.self, forKey: .writtenAt) ?? .distantPast
-        favorites = try c.decodeIfPresent([FavoriteEntry].self, forKey: .favorites) ?? []
-        favoriteTombstones = try c.decodeIfPresent([String: Date].self, forKey: .favoriteTombstones) ?? [:]
-        history = try c.decodeIfPresent([WatchEntry].self, forKey: .history) ?? []
-        historyTombstones = try c.decodeIfPresent([String: Date].self, forKey: .historyTombstones) ?? [:]
-        historyClearedAt = try c.decodeIfPresent(Date.self, forKey: .historyClearedAt)
-        progress = try c.decodeIfPresent([String: EpisodeProgress].self, forKey: .progress) ?? [:]
-        languages = try c.decodeIfPresent([String: LanguageChoice].self, forKey: .languages) ?? [:]
-        resetAt = try c.decodeIfPresent(Date.self, forKey: .resetAt)
-        customSkips = try c.decodeIfPresent([CustomSkip].self, forKey: .customSkips) ?? []
-        customSkipTombstones = try c.decodeIfPresent([String: Date].self, forKey: .customSkipTombstones) ?? [:]
+        favorites = c.lossyArray(FavoriteEntry.self, forKey: .favorites)
+        favoriteTombstones = c.lossyDictionary(Date.self, forKey: .favoriteTombstones)
+        history = c.lossyArray(WatchEntry.self, forKey: .history)
+        historyTombstones = c.lossyDictionary(Date.self, forKey: .historyTombstones)
+        historyClearedAt = c.lossyValue(Date.self, forKey: .historyClearedAt)
+        progress = c.lossyDictionary(EpisodeProgress.self, forKey: .progress)
+        languages = c.lossyDictionary(LanguageChoice.self, forKey: .languages)
+        resetAt = c.lossyValue(Date.self, forKey: .resetAt)
+        customSkips = c.lossyArray(CustomSkip.self, forKey: .customSkips)
+        customSkipTombstones = c.lossyDictionary(Date.self, forKey: .customSkipTombstones)
         introLengths = c.lossyArray(IntroLength.self, forKey: .introLengths)
         introLengthTombstones = c.lossyDictionary(Date.self, forKey: .introLengthTombstones)
-        statsSessions = try c.decodeIfPresent([WatchSession].self, forKey: .statsSessions) ?? []
-        statsSeriesMeta = try c.decodeIfPresent([String: SeriesMeta].self, forKey: .statsSeriesMeta) ?? [:]
-        statsResetAt = try c.decodeIfPresent(Date.self, forKey: .statsResetAt)
-        statsRestoredAt = try c.decodeIfPresent(Date.self, forKey: .statsRestoredAt)
-        statsDataUsage = try c.decodeIfPresent([DataUsageEntry].self, forKey: .statsDataUsage) ?? []
+        statsSessions = c.lossyArray(WatchSession.self, forKey: .statsSessions)
+        statsSeriesMeta = c.lossyDictionary(SeriesMeta.self, forKey: .statsSeriesMeta)
+        statsResetAt = c.lossyValue(Date.self, forKey: .statsResetAt)
+        statsRestoredAt = c.lossyValue(Date.self, forKey: .statsRestoredAt)
+        statsDataUsage = c.lossyArray(DataUsageEntry.self, forKey: .statsDataUsage)
         settings = c.lossyDictionary(SettingEntry.self, forKey: .settings)
     }
 }

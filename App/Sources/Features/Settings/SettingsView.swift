@@ -30,7 +30,7 @@ struct SettingsView: View {
                         DownloadsSettingsSection()
                         DownloadFolderSection()
                     }
-                    row("Synchronisierung", "icloud.fill", .cyan, value: sync.isConfigured ? "An" : "Aus") { SyncSection() }
+                    row("Synchronisierung", "icloud.fill", .cyan, value: sync.isConfigured ? "An" : "Aus") { SyncSettingsSection() }
                     row("Statistik & Verlauf", "chart.bar.fill", Theme.accentPink) { DataSection() }
                 }
                 Section("App") {
@@ -145,7 +145,7 @@ private struct DataSection: View {
                     Button("Statistik zurücksetzen", role: .destructive) { stats.reset() }
                     Button("Abbrechen", role: .cancel) {}
                 } message: {
-                    Text("Alle gespeicherten Statistiken werden gelöscht, auch auf deinen anderen Geräten (bei aktivem iCloud-Sync).")
+                    Text("Alle gespeicherten Statistiken werden gelöscht, auch auf deinen anderen Geräten (bei aktiver Synchronisierung).")
                 }
             Button("Alles zurücksetzen", role: .destructive) { confirmReset = true }
                 .confirmationDialog("Alles zurücksetzen?", isPresented: $confirmReset, titleVisibility: .visible) {
@@ -237,78 +237,6 @@ private struct AniworldAccountSection: View {
     }
 }
 
-// MARK: Sync
-
-private struct SyncSection: View {
-    @Environment(LibrarySyncService.self) private var sync
-    @State private var showPicker = false
-    @State private var confirmRestore = false
-
-    private func relative(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: "de_DE")
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: Date())
-    }
-
-    private var statusText: String {
-        if !sync.isConfigured { return "Nicht eingerichtet" }
-        if let error = sync.lastError { return "Fehler: \(error)" }
-        if sync.isSyncing { return "Synchronisiere …" }
-        if let last = sync.lastSyncAt { return "Zuletzt synchronisiert \(relative(last))" }
-        return "Noch nicht synchronisiert"
-    }
-
-    var body: some View {
-        Section {
-            HStack {
-                Label("Status", systemImage: "icloud")
-                Spacer()
-                Text(statusText)
-                    .font(.footnote)
-                    .foregroundStyle(sync.lastError == nil ? Theme.textSecondary : Color.red)
-                    .multilineTextAlignment(.trailing)
-            }
-            ForEach(sync.devices) { device in
-                HStack {
-                    Label(device.name.isEmpty ? "Unbekanntes Gerät" : device.name, systemImage: "iphone")
-                    Spacer()
-                    Text(relative(device.writtenAt)).font(.footnote).foregroundStyle(Theme.textSecondary)
-                }
-            }
-            Button(sync.isConfigured ? "Ordner ändern" : "iCloud-Ordner wählen") { showPicker = true }
-                .sheet(isPresented: $showPicker) {
-                    FolderPicker(onPick: { url in
-                        showPicker = false
-                        sync.configure(pickedFolder: url)
-                    }, onCancel: {
-                        showPicker = false
-                    })
-                    .ignoresSafeArea()
-                }
-            if sync.isConfigured {
-                Button("Jetzt synchronisieren") { sync.syncNow() }
-                    .disabled(sync.isSyncing)
-                Button("Synchronisierung deaktivieren", role: .destructive) { sync.disable() }
-            }
-            if let backupAt = sync.lastBackupAt {
-                Button("Letzte Sicherung wiederherstellen (\(relative(backupAt)))") { confirmRestore = true }
-                    .confirmationDialog("Letzte Sicherung wiederherstellen?", isPresented: $confirmRestore,
-                                        titleVisibility: .visible) {
-                        Button("Wiederherstellen", role: .destructive) { _ = sync.restoreLastBackup() }
-                        Button("Abbrechen", role: .cancel) {}
-                    } message: {
-                        Text("Favoriten, Verlauf, Fortschritt und Intro-Zeiten dieses Geräts werden auf den Stand der Sicherung gesetzt und gelten danach auch für deine anderen Geräte. Der jetzige Stand wird vorher gesichert.")
-                    }
-            }
-        } header: {
-            Text("Synchronisierung")
-        } footer: {
-            Text("Die Daten liegen in einem versteckten Unterordner „.aniworld-sync“ des gewählten Ordners. Wähle auf jedem Gerät denselben Ordner in iCloud Drive (z. B. „AniWorld“; der oberste iCloud-Drive-Ordner selbst geht nicht); danach werden Favoriten, Verlauf, Fortschritt, Sprachen, eigene Intro-Zeiten und alle Einstellungen automatisch abgeglichen. Pro Gerät bleiben nur die Anmeldung, der Download-Ordner und die geladenen Folgen samt „Automatisch nachladen“ einer einzelnen Serie.")
-        }
-    }
-}
-
 // MARK: Priorities
 
 private struct PrioritySection: View {
@@ -349,6 +277,11 @@ private struct PrioritySection: View {
 private struct PlaybackSection: View {
     @Environment(SettingsStore.self) private var settings
 
+    /// Plus the current value, in case another device or version chose a different one.
+    private var sleepMinutes: [Int] {
+        Set(SleepTimer.standardMinutes + [settings.sleepTimerMinutes]).sorted()
+    }
+
     var body: some View {
         @Bindable var settings = settings
         Section {
@@ -359,6 +292,11 @@ private struct PlaybackSection: View {
                     Text("Countdown")
                     Spacer()
                     Text("\(settings.autoplayCountdown) s").foregroundStyle(Theme.textSecondary)
+                }
+            }
+            Picker("Schlaf-Timer", selection: $settings.sleepTimerMinutes) {
+                ForEach(sleepMinutes, id: \.self) { minutes in
+                    Text(SleepTimer.mode(minutes: minutes).title).tag(minutes)
                 }
             }
             Toggle("„Intro überspringen“ anzeigen", isOn: $settings.enableSkipDetection)
@@ -378,7 +316,7 @@ private struct PlaybackSection: View {
         } header: {
             Text("Wiedergabe")
         } footer: {
-            Text("Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Intro-Zeiten legst du im Player unter „Optionen“ für eine Folge, die Staffel oder die Serie fest. Sie bleiben auf deinem Gerät bzw. in deinem iCloud-Sync. Ohne eigene Zeiten springt der Knopf \(IntroLength.standard) Sekunden weiter. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.")
+            Text("Gegen Ende einer Folge bietet der Player die nächste an; der Countdown startet erst, wenn sie zu Ende ist. Der Schlaf-Timer startet nie von selbst: Du schaltest ihn im Player unter „Optionen“ (•••) ein, die hier gewählte Zeit steht dort ganz oben. Intro-Zeiten legst du im Player unter „Optionen“ für eine Folge, die Staffel oder die Serie fest. Sie bleiben auf deinem Gerät bzw. in deinem iCloud-Sync. Ohne eigene Zeiten springt der Knopf \(IntroLength.standard) Sekunden weiter. „Streams prüfen“ testet vor dem Start, ob die Videosegmente erreichbar sind.")
         }
     }
 }
@@ -542,6 +480,10 @@ private struct NotificationsSection: View {
         return formatter.string(from: date)
     }
 
+    private var isAnyOn: Bool {
+        settings.notifyNewEpisodes || settings.notifyAppUpdates || settings.notifyAnnouncements || settings.streakReminders
+    }
+
     private var isDenied: Bool { watcher.authorizationStatus == .denied }
 
     var body: some View {
@@ -564,6 +506,8 @@ private struct NotificationsSection: View {
             .tint(Theme.accent)
             Toggle("Neue App-Version", isOn: $settings.notifyAppUpdates)
                 .tint(Theme.accent)
+            Toggle("Ankündigungen", isOn: $settings.notifyAnnouncements)
+                .tint(Theme.accent)
             Toggle("Streak-Erinnerung", isOn: Binding<Bool>(
                 get: { settings.streakReminders },
                 set: { newValue in
@@ -578,7 +522,7 @@ private struct NotificationsSection: View {
             if settings.streakReminders {
                 DatePicker("Uhrzeit", selection: reminderTime, displayedComponents: .hourAndMinute)
             }
-            if (settings.notifyNewEpisodes || settings.notifyAppUpdates || settings.streakReminders) && isDenied {
+            if isAnyOn && isDenied {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Mitteilungen sind für AniWorld in den iOS-Einstellungen ausgeschaltet.")
                         .font(.footnote)
@@ -607,7 +551,7 @@ private struct NotificationsSection: View {
         } header: {
             Text("Benachrichtigungen")
         } footer: {
-            Text("Die App prüft deine Favoriten selbst, ohne Server: beim Öffnen und, soweit iOS es zulässt, gelegentlich im Hintergrund. Bei per Sideload installierten Apps ist die Hintergrundprüfung unzuverlässig; sicher funktioniert die Prüfung beim Öffnen der App. Beim ersten Mal wird nur der aktuelle Stand gemerkt. Die Streak-Erinnerung kommt zur gewählten Uhrzeit nur an Tagen, an denen du noch keine ganze Folge geschaut hast, und um 22:30 noch einmal, wenn dein Streak sonst endet.")
+            Text("Die App prüft deine Favoriten selbst, ohne Server: beim Öffnen und, soweit iOS es zulässt, gelegentlich im Hintergrund. Bei per Sideload installierten Apps ist die Hintergrundprüfung unzuverlässig; sicher funktioniert die Prüfung beim Öffnen der App. Beim ersten Mal wird nur der aktuelle Stand gemerkt. Ankündigungen erscheinen beim Öffnen der App auch ohne Mitteilung. Die Streak-Erinnerung kommt zur gewählten Uhrzeit nur an Tagen, an denen du noch keine ganze Folge geschaut hast, und um 22:30 noch einmal, wenn dein Streak sonst endet.")
         }
     }
 }
