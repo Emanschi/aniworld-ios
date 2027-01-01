@@ -57,6 +57,10 @@ final class SettingsStore {
     var streakReminderMinutes: Int = 19 * 60 {
         didSet { defaults.set(streakReminderMinutes, forKey: Keys.streakReminderMinutes) }
     }
+    /// Ankündigungen des Entwicklers auch als Mitteilung, wenn die App im Hintergrund prüft.
+    var notifyAnnouncements: Bool = true {
+        didSet { defaults.set(notifyAnnouncements, forKey: Keys.notifyAnnouncements) }
+    }
     /// Erinnerung, bevor die per Sideload installierte App abläuft.
     var sideloadReminder: Bool = false {
         didSet { defaults.set(sideloadReminder, forKey: Keys.sideloadReminder) }
@@ -125,6 +129,7 @@ final class SettingsStore {
         static let verifyStreams = "settings.verifyStreams"
         static let notifyNewEpisodes = "settings.notifyNewEpisodes"
         static let notifyAppUpdates = "settings.notifyAppUpdates"
+        static let notifyAnnouncements = "settings.notifyAnnouncements"
         static let sideloadReminder = "settings.sideloadReminder"
         static let sideloadReminderDays = "settings.sideloadReminderDays"
         static let streakReminders = "settings.streakReminders"
@@ -176,6 +181,7 @@ final class SettingsStore {
         assign(\.verifyStreams, bool(Keys.verifyStreams))
         assign(\.notifyNewEpisodes, bool(Keys.notifyNewEpisodes))
         assign(\.notifyAppUpdates, bool(Keys.notifyAppUpdates))
+        assign(\.notifyAnnouncements, bool(Keys.notifyAnnouncements))
         assign(\.streakReminders, bool(Keys.streakReminders))
         assign(\.streakReminderMinutes, int(Keys.streakReminderMinutes, 0...(24 * 60 - 1)))
         assign(\.sideloadReminder, bool(Keys.sideloadReminder))
@@ -203,6 +209,7 @@ final class SettingsStore {
         .init(Keys.verifyStreams, .bool),
         .init(Keys.notifyNewEpisodes, .bool),
         .init(Keys.notifyAppUpdates, .bool),
+        .init(Keys.notifyAnnouncements, .bool),
         .init(Keys.streakReminders, .bool),
         .init(Keys.streakReminderMinutes, .int(0...(24 * 60 - 1))),
         .init(Keys.sideloadReminder, .bool),

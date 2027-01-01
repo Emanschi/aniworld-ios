@@ -1,0 +1,141 @@
+{
+ "schemaVersion": 1,
+ "deviceID": "android-1",
+ "deviceName": "Android-Gerät",
+ "writtenAt": 819692800.0,
+ "favorites": [
+  {
+   "series": {
+    "slug": "beispiel-serie",
+    "title": "Beispiel-Serie",
+    "url": "https://aniworld.to/anime/stream/beispiel-serie",
+    "description": ""
+   },
+   "addedAt": 819692800.0
+  }
+ ],
+ "favoriteTombstones": {
+  "alte-serie": 819692800.0
+ },
+ "history": [
+  {
+   "series": {
+    "slug": "beispiel-serie",
+    "title": "Beispiel-Serie",
+    "url": "https://aniworld.to/anime/stream/beispiel-serie",
+    "description": ""
+   },
+   "episode": {
+    "seriesSlug": "beispiel-serie",
+    "season": 1,
+    "number": 2,
+    "title": "Folge zwei",
+    "url": "https://aniworld.to/anime/stream/beispiel-serie/staffel-1/episode-2",
+    "isUpcoming": false
+   },
+   "language": "ger-sub",
+   "position": 321.5,
+   "duration": 1420.0,
+   "updatedAt": 819692800.0,
+   "isFinished": false
+  }
+ ],
+ "historyTombstones": {
+  "alte-serie": 819692800.0
+ },
+ "historyClearedAt": 819682801.0,
+ "progress": {
+  "beispiel-serie-s1e2": {
+   "position": 321.5,
+   "duration": 1420.0,
+   "watched": false,
+   "updatedAt": 819692800.0
+  }
+ },
+ "languages": {
+  "beispiel-serie": {
+   "language": "ger-sub",
+   "updatedAt": 819692800.0
+  }
+ },
+ "customSkips": [
+  {
+   "seriesSlug": "beispiel-serie",
+   "season": 1,
+   "introStart": 5.0,
+   "introEnd": 92.5,
+   "updatedAt": 819692800.0
+  }
+ ],
+ "customSkipTombstones": {
+  "alte-serie-s1": 819692800.0
+ },
+ "introLengths": [
+  {
+   "seriesSlug": "beispiel-serie",
+   "seconds": 88,
+   "updatedAt": 819692800.0
+  }
+ ],
+ "introLengthTombstones": {
+  "alte-serie": 819692800.0
+ },
+ "statsSessions": [
+  {
+   "id": "11111111-2222-3333-4444-555555555555",
+   "slug": "beispiel-serie",
+   "title": "Beispiel-Serie",
+   "season": 1,
+   "ep": 2,
+   "lang": "ger-sub",
+   "hoster": "VOE",
+   "start": 819692200.0,
+   "end": 819692800.0,
+   "watched": 321.5,
+   "rate": 1.25,
+   "dur": 1420.0,
+   "done": false,
+   "skipped": 0.0,
+   "offline": false,
+   "device": "android-1"
+  }
+ ],
+ "statsSeriesMeta": {
+  "beispiel-serie": {
+   "genres": [
+    "Action",
+    "Drama"
+   ],
+   "ageRating": 12,
+   "updatedAt": 819692800.0
+  }
+ },
+ "statsDataUsage": [
+  {
+   "id": "android-1-dl-1",
+   "day": 819692800.0,
+   "bw": 1000,
+   "bc": 20,
+   "device": "android-1",
+   "upd": 819692800.0
+  }
+ ],
+ "settings": {
+  "settings.autoplayNext": {
+   "value": false,
+   "updatedAt": 819692800.0
+  },
+  "settings.refillCount": {
+   "value": 4,
+   "updatedAt": 819692800.0
+  },
+  "settings.languagePriority": {
+   "value": [
+    "ger-sub",
+    "ger-dub",
+    "eng-sub"
+   ],
+   "updatedAt": 819692800.0
+  }
+ }
+}

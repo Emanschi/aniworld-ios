@@ -8,6 +8,7 @@ struct PlayerTopBar: View {
     /// Narrow layout: AirPlay and Picture in Picture are left out.
     var compact: Bool = false
     let onOptions: () -> Void
+    var onSleepTimer: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -42,6 +43,20 @@ struct PlayerTopBar: View {
 
     private var tools: some View {
         HStack(spacing: 10) {
+            if let timer = vm.sleepTimer {
+                Button(action: onSleepTimer) {
+                    Label(timer.shortText, systemImage: "moon.zzz.fill")
+                        .font(.system(.footnote, design: .rounded).weight(.bold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 12)
+                        .frame(height: 40)
+                        .background(.ultraThinMaterial, in: Capsule())
+                }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Schlaf-Timer, \(timer.longText)")
+            }
             CastButton(vm: vm)
             if !compact {
                 AirPlayButton()

@@ -210,13 +210,17 @@
   - Neue Schritte mit `EventLog.shared.add("…")` eintragen. Der Text ist ein `StaticString`, damit keine Titel oder Suchbegriffe hineinkommen.
 
 - [ ] **38. Sync zwischen iPhone/iPad und Android**
-  - Stand: Android 0.2.0 gleicht über WebDAV (z. B. Nextcloud), einen Ordner oder eine Datei ab und schreibt dasselbe Format wie iOS (`.aniworld-sync/devices/<deviceID>.json`, Schema 1). iOS kann nur einen Ordner wählen, gedacht für iCloud Drive. Es fehlt also der gemeinsame Speicher, nicht das Format.
-  - WebDAV in iOS: Adresse, Benutzername, App-Passwort und Ordner eingeben, Verbindung prüfen, Nextcloud-Adresse selbst finden. Vorlage ist `WebDavStore.kt` im Android-Repo. Nur https, Weiterleitungen nicht folgen, Passwort nur im Schlüsselbund, nie im Sync und nie in „Fehler melden“.
-  - Dafür `LibrarySyncService` vom Ordner lösen: ein Protokoll für Lesen und Schreiben, dahinter Ordner oder WebDAV.
-  - Sicherung als Datei exportieren und importieren, im selben Format wie Android. Hilft ohne eigenen Speicher, beim Umzug auf ein neues Gerät und vor einer Neuinstallation.
-  - iOS liest strenger als Android: Ein unlesbarer Eintrag, z. B. in den Favoriten, verwirft die ganze Datei des anderen Geräts ohne Meldung. Einzelne Einträge überspringen (`lossyArray`/`lossyDictionary`) und unlesbare Dateien anzeigen.
-  - Texte anpassen, die nur iCloud nennen: Einrichtung, Einstellungen, Rückfrage bei unterschiedlichen Ständen, README.
-  - Tests: bereinigte Beispieldateien von iOS und Android in beiden Apps einlesen, WebDAV gegen einen Testserver. Danach auf echten Geräten in beide Richtungen prüfen: Favoriten, Fortschritt, Löschen, Einstellungen, Statistik.
+  - Gebaut: WebDAV-Zugang (`WebDavStore.swift`, Gegenstück zu `WebDavStore.kt`), dazu Ordner wie bisher (`SyncStore`), Export und Import als Datei. Format wie Android (`.aniworld-sync/devices/<deviceID>.json`, Schema 1). Passwort nur im Schlüsselbund (`SyncTarget.swift`).
+  - Unlesbare Einträge werden einzeln übersprungen, unlesbare Dateien in den Einstellungen gemeldet.
+  - Noch auf echten Geräten prüfen: WebDAV mit einer echten Nextcloud, Datei zwischen iPhone und Android in beide Richtungen, iCloud-Ordner weiterhin.
+
+- [ ] **39. Schlaf-Timer im Player**
+  - Gebaut: nach dieser Folge oder 15/30/45/60 Minuten, zählt nur laufende Wiedergabe, blendet am Ende aus (`SleepTimer.swift`), auch beim Casten.
+  - Noch auf dem Gerät prüfen: gesperrter Bildschirm, Bild-in-Bild, Chromecast.
+
+- [ ] **40. Ankündigungen ohne App-Update**
+  - Gebaut: offene Issues von Emanschi mit dem Label `announcement` erscheinen einmal in der App, Ablauf in CONTRIBUTING-AGENTS.md. Android kann dieselbe Quelle lesen.
+  - Noch offen: Label im Repo anlegen, mit einer echten Ankündigung auf dem Gerät prüfen.
 
 - [ ] **30. Idee für viel später (unwichtig): Englische Übersetzung der App**
   - Inhalte gäbe es: In einer Stichprobe vom 2026-12-22 (24 Serien von der Startseite, jeweils Staffel 1) hatten 21 englische Untertitel. Das sind bekannte und neue Serien, bei älteren kann es weniger sein.
@@ -230,3 +234,7 @@
 ## Version 0.6.2
 
 > Fertig und auf dem iPhone geprüft: Punkte 34, 35 und 37. Offen zum Beobachten: 36. Dazu der Neuigkeiten-Text für AltStore/SideStore.
+
+## Version 0.7.0
+
+> Gebaut, Prüfung auf echten Geräten offen: Punkte 38–40.

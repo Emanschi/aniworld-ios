@@ -22,7 +22,7 @@ let package = Package(
             name: "AniworldSyncLogic",
             dependencies: ["AniworldKit"],
             path: "App/Sources/Persistence",
-            sources: ["LibraryModels.swift", "SyncSnapshot.swift", "LibraryMerge.swift",
+            sources: ["LibraryModels.swift", "SyncSnapshot.swift", "SyncStore.swift", "WebDavStore.swift", "LibraryMerge.swift",
                       "SyncConflict.swift", "LibraryBackup.swift", "SafeStorage.swift", "LibraryFile.swift", "WatchedDownloads.swift",
                       "SideloadExpiry.swift", "SettingsMerge.swift"]
         ),
@@ -43,7 +43,8 @@ let package = Package(
         ),
         .testTarget(
             name: "AniworldSyncLogicTests",
-            dependencies: ["AniworldSyncLogic", "AniworldKit"]
+            dependencies: ["AniworldSyncLogic", "AniworldKit"],
+            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "AniworldSharedLogicTests",

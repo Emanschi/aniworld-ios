@@ -1,6 +1,6 @@
 import Foundation
 
-/// Connects the app settings with the iCloud sync. It watches UserDefaults instead of every single setting, so
+/// Connects the app settings with the sync. It watches UserDefaults instead of every single setting, so
 /// `SettingsStore` and `@AppStorage` need no extra code; what is synced is listed in `SettingsStore.synced`.
 @MainActor
 final class SettingsSync {
@@ -36,6 +36,12 @@ final class SettingsSync {
     func export() -> SettingsMerge.Entries {
         detectChanges()
         return entries.filter { $0.value.updatedAt != SettingEntry.undated }
+    }
+
+    /// For a file the user saves: also what was never dated.
+    func exportAll(now: Date = Date()) -> SettingsMerge.Entries {
+        detectChanges()
+        return entries.mapValues { $0.updatedAt == SettingEntry.undated ? SettingEntry(value: $0.value, updatedAt: now) : $0 }
     }
 
     func merge(_ remote: [SettingsMerge.Entries], complete: Bool = true, now: Date = Date()) {

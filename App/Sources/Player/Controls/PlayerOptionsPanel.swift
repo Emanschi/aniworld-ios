@@ -1,7 +1,7 @@
 import SwiftUI
 import AniworldKit
 
-/// Language and hoster selection plus the intro editor.
+/// Language and hoster selection, sleep timer and the intro editor.
 struct PlayerOptionsPanel: View {
     let vm: PlayerViewModel
     let onClose: () -> Void
@@ -12,6 +12,8 @@ struct PlayerOptionsPanel: View {
             PlayerPanelHeader(title: "Optionen", subtitle: nil, onClose: onClose)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle("Schlaf-Timer")
+                    link(vm.sleepTimer?.longText ?? "Aus", icon: "moon.zzz.fill") { onOpen(.sleep) }
                     if !vm.availableLanguages.isEmpty {
                         sectionTitle("Sprache")
                         ForEach(vm.availableLanguages, id: \.self) { language in
@@ -58,35 +60,37 @@ struct PlayerOptionsPanel: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     sectionTitle("Intro")
-                    Button {
-                        onOpen(.introEditor)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "scissors")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Theme.accent)
-                            Text("Intro bearbeiten")
-                                .font(.system(.body, design: .rounded).weight(.medium))
-                                .foregroundStyle(.white)
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(Theme.textTertiary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 13)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Theme.surfaceHigh.opacity(0.6))
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressableStyle())
+                    link("Intro bearbeiten", icon: "scissors") { onOpen(.introEditor) }
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 20)
             }
         }
+    }
+
+    private func link(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                Text(title)
+                    .font(.system(.body, design: .rounded).weight(.medium))
+                    .foregroundStyle(.white)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Theme.surfaceHigh.opacity(0.6))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
     }
 
     private func sectionTitle(_ text: String) -> some View {

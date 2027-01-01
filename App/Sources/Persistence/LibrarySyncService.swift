@@ -3,19 +3,24 @@ import AniworldKit
 import Observation
 import UIKit
 
-/// Keeps the local library in sync with other devices through a user-picked iCloud Drive folder
-/// (`<picked>/.aniworld-sync/devices/<deviceID>.json`, one file per device).
-/// File IO runs in detached tasks; merging and applying happens on the main actor.
+/// Keeps the local library in sync with other devices (also Android) through a user-picked folder, usually in
+/// iCloud Drive, or the user's own WebDAV storage (`.aniworld-sync/devices/<deviceID>.json`, one file per device).
+/// Reading and writing runs off the main actor; merging and applying happens on the main actor.
 @MainActor
 @Observable
 final class LibrarySyncService {
     // MARK: Observable state (for Settings / onboarding)
 
-    private(set) var isConfigured: Bool
+    private(set) var target: SyncTarget?
+    var isConfigured: Bool { target != nil }
     private(set) var isSyncing = false
     private(set) var lastSyncAt: Date?
     private(set) var lastError: String?
     private(set) var devices: [SyncDevice] = []
+    /// Files of other devices that could not be read in the last sync.
+    private(set) var unreadableFiles = 0
+    /// Short feedback after an export or import.
+    var notice: String?
     /// Drives the first-launch onboarding sheet.
     var showOnboarding = false
     /// Set when merging would remove or replace local data; the app asks the user (nothing is applied
@@ -44,6 +49,8 @@ final class LibrarySyncService {
     @ObservationIgnored private var lastWriteAt: Date?
     @ObservationIgnored private var lastWrittenStatsRevision: Int?
     @ObservationIgnored private var lastRemoteSnapshots: [SyncSnapshot] = []
+    /// Counts up when the target changes, so a sync still running for the old one doesn't touch anything.
+    @ObservationIgnored private var targetGeneration = 0
     @ObservationIgnored private let backups = LibraryBackupStore.standard()
 
     private static let deviceIDKey = "sync.deviceID"
@@ -67,12 +74,26 @@ final class LibrarySyncService {
             defaults.set(id, forKey: Self.deviceIDKey)
             deviceID = id
         }
-        isConfigured = FolderBookmark.isStored
+        target = Self.storedTarget()
         if let t = defaults.object(forKey: Self.lastSyncKey) as? Date { lastSyncAt = t }
         lastBackupAt = backups?.latest()?.createdAt
     }
 
     var deviceName: String { UIDevice.current.name }
+
+    private static func storedTarget() -> SyncTarget? {
+        if let account = WebDavCredentials.summary { return .webDav(host: account.host, folder: account.folder) }
+        return FolderBookmark.isStored ? .folder : nil
+    }
+
+    private func store() throws -> any SyncStore {
+        if WebDavCredentials.isStored {
+            guard let account = WebDavCredentials.load() else { throw SyncError.passwordMissing }
+            return try WebDavStore(account: account)
+        }
+        guard let picked = FolderBookmark.resolve() else { throw SyncError.folderUnavailable }
+        return FolderSyncStore(picked: picked)
+    }
 
     // MARK: Lifecycle
 
@@ -114,15 +135,46 @@ final class LibrarySyncService {
             lastError = "Ordner konnte nicht gespeichert werden: \(error.localizedDescription)"
             return
         }
-        isConfigured = true
+        WebDavCredentials.clear()
+        targetChanged()
+    }
+
+    /// Checks the login of a WebDAV storage and switches the sync to it. Returns an error text, nil on success.
+    func connect(webDav account: WebDavAccount) async -> String? {
+        do {
+            let found = try await WebDavStore(account: account).connect()
+            guard WebDavCredentials.save(found) else {
+                target = Self.storedTarget()
+                return "Das Passwort konnte nicht im Schlüsselbund gespeichert werden."
+            }
+        } catch {
+            return error.localizedDescription
+        }
+        FolderBookmark.clear()
+        targetChanged()
+        return nil
+    }
+
+    private func targetChanged() {
+        target = Self.storedTarget()
+        defaults.set(true, forKey: Self.dismissedKey)
         showOnboarding = false
+        resetRunState()
+        requestSync(.full, background: false, force: true)
+    }
+
+    private func resetRunState() {
+        targetGeneration += 1
         conflict = nil
         lastRemoteSnapshots = []
         lastError = nil
         lastWrittenState = nil
         lastWrittenStatsRevision = nil
+        lastWrittenSettings = nil
         devices = []
-        requestSync(.full, background: false, force: true)
+        unreadableFiles = 0
+        retryTask?.cancel()
+        retryCount = 0
     }
 
     func skipOnboarding() {
@@ -130,25 +182,58 @@ final class LibrarySyncService {
         showOnboarding = false
     }
 
-    /// Removes the bookmark; local data is kept.
+    /// Forgets the folder or login; local data is kept.
     func disable() {
         FolderBookmark.clear()
-        isConfigured = false
-        devices = []
-        conflict = nil
-        lastRemoteSnapshots = []
-        lastError = nil
+        WebDavCredentials.clear()
+        target = nil
+        resetRunState()
         lastSyncAt = nil
         defaults.removeObject(forKey: Self.lastSyncKey)
-        lastWrittenState = nil
-        lastWrittenStatsRevision = nil
         debounceTask?.cancel()
-        retryTask?.cancel()
         // Don't show the onboarding again right after switching sync off.
         defaults.set(true, forKey: Self.dismissedKey)
     }
 
     func syncNow() {
+        requestSync(.full, background: false, force: true)
+    }
+
+    // MARK: Export & import
+
+    /// Everything in one file, readable by the Android app too.
+    func exportData() throws -> Data {
+        try JSONEncoder().encode(SyncSnapshot(deviceID: deviceID, deviceName: deviceName, state: library.exportState(),
+                                              stats: stats.exportState(), settings: settings.exportAll()))
+    }
+
+    /// Merges an exported file (or the sync file of a device) into this device.
+    func importFile(_ url: URL) async {
+        let data = await Task.detached(priority: .userInitiated) { () -> Data? in
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+            return try? Data(contentsOf: url)
+        }.value
+        guard let data, let snapshot = try? JSONDecoder().decode(SyncSnapshot.self, from: data) else {
+            notice = "Das ist keine Sicherung von AniWorld."
+            return
+        }
+        guard snapshot.schemaVersion <= SyncSnapshot.currentSchemaVersion else {
+            notice = "Diese Datei stammt aus einer neueren App-Version."
+            return
+        }
+        let plan = SyncPlanner.plan(local: library.exportState(), localStats: stats.exportState(),
+                                    localDeviceName: deviceName, remote: [snapshot])
+        if plan.needsDecision {
+            conflict = SyncConflictInfo(local: plan.local, remote: plan.remote, losses: plan.losses, reasons: plan.reasons,
+                                        remoteSnapshots: [snapshot], isFromFile: true)
+            return
+        }
+        library.apply(merged: plan.merged)
+        stats.apply(merged: plan.mergedStats)
+        settings.merge([snapshot.settings], complete: false)
+        library.flush()
+        notice = "Die Daten wurden übernommen."
         requestSync(.full, background: false, force: true)
     }
 
@@ -158,6 +243,10 @@ final class LibrarySyncService {
     func resolveConflict(_ choice: SyncConflictChoice) {
         guard let info = conflict else { return }
         conflict = nil
+        if info.isFromFile, choice == .keepLocal {
+            requestSync(.full, background: false)
+            return
+        }
         let now = Date()
         let local = library.exportState()
         let localStats = stats.exportState()
@@ -168,7 +257,7 @@ final class LibrarySyncService {
         let reason: String
         switch choice {
         case .merge: reason = "Vor dem Zusammenführen"
-        case .adoptRemote: reason = "Vor dem Übernehmen von iCloud"
+        case .adoptRemote: reason = "Vor dem Übernehmen der anderen Daten"
         case .keepLocal: reason = "Vor dem Behalten dieses Geräts"
         }
         writeBackup(reason: reason, library: local, stats: localStats)
@@ -261,11 +350,9 @@ final class LibrarySyncService {
     }
 
     private func run(_ mode: Mode, background: Bool, force: Bool) async {
-        guard isConfigured, !isSyncing else { return }
-        guard let picked = FolderBookmark.resolve() else {
-            lastError = SyncError.folderUnavailable.localizedDescription
-            return
-        }
+        // First the question about an imported file, otherwise it would be lost.
+        guard isConfigured, !isSyncing, conflict?.isFromFile != true else { return }
+        let generation = targetGeneration
         isSyncing = true
 
         let box = BackgroundTaskBox()
@@ -289,10 +376,14 @@ final class LibrarySyncService {
         let ownID = deviceID
         var pending = 0
         do {
+            let store = try store()
             if mode == .full {
                 let read = try await Task.detached(priority: .utility) {
-                    try SyncFolderIO.readRemote(picked: picked, ownDeviceID: ownID)
+                    try await store.readRemote(ownDeviceID: ownID)
                 }.value
+                // Meanwhile another target was chosen, or a file was imported that needs a decision.
+                guard generation == targetGeneration, conflict?.isFromFile != true else { throw CancellationError() }
+                unreadableFiles = read.unreadable
                 lastRemoteSnapshots = read.snapshots
                 // Compare against the *current* local state (it may have changed during the read).
                 // Nothing is applied if the merge would remove or replace local data: the user decides.
@@ -307,7 +398,7 @@ final class LibrarySyncService {
                     conflict = nil
                     library.apply(merged: plan.merged)
                     stats.apply(merged: plan.mergedStats)
-                    settings.merge(read.snapshots.map { $0.settings }, complete: read.pendingDownloads == 0)
+                    settings.merge(read.snapshots.map { $0.settings }, complete: read.isComplete)
                 }
                 devices = read.snapshots
                     .map { SyncDevice(id: $0.deviceID, name: $0.deviceName, writtenAt: $0.writtenAt) }
@@ -326,8 +417,9 @@ final class LibrarySyncService {
                 let snapshot = SyncSnapshot(deviceID: ownID, deviceName: deviceName, state: state,
                                             stats: stats.exportOwnState(), settings: ownSettings)
                 try await Task.detached(priority: .utility) {
-                    try SyncFolderIO.write(snapshot, picked: picked)
+                    try await store.write(snapshot)
                 }.value
+                guard generation == targetGeneration else { throw CancellationError() }
                 lastWrittenState = state
                 lastWrittenStatsRevision = statsRevision
                 lastWrittenSettings = ownSettings
@@ -339,6 +431,10 @@ final class LibrarySyncService {
                 lastSyncAt = now
                 defaults.set(now, forKey: Self.lastSyncKey)
             }
+        } catch is CancellationError {
+            // The sync for the new target follows below.
+        } catch where generation != targetGeneration {
+            // An error of the old target says nothing about the new one.
         } catch {
             EventLog.shared.add("Synchronisierung fehlgeschlagen", error: error)
             lastError = error.localizedDescription
